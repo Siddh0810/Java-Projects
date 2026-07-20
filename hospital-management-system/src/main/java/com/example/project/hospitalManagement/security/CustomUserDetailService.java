@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class CustomUserDetailService implements UserDetailsService {
 
+    // UserDetailService is used to load user details during authentication.
 
     private final UserRepository userRepository;
 
