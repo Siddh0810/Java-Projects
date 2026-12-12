@@ -1,0 +1,3 @@
+package com.familywealth.account;
+
+public enum AccountType { DEMAT, BROKERAGE, MUTUAL_FUND_FOLIO, BANK, FIXED_DEPOSIT, PPF, EPF, NPS, INTERNATIONAL_BROKERAGE, CRYPTO_EXCHANGE, OTHER }

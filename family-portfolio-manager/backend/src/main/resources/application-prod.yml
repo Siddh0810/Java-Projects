@@ -1,0 +1,11 @@
+server:
+  error:
+    include-message: never
+springdoc:
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+logging:
+  level:
+    root: INFO

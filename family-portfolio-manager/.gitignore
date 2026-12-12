@@ -1,0 +1,96 @@
+# ---------------------------------------------------------------------------
+# Family Wealth Manager: files that must never be committed.
+# Never commit real secrets, financial data or backups. Templates (.env.example) are committed.
+# ---------------------------------------------------------------------------
+
+# ---- Secrets and environment ----
+.env
+.env.*
+!.env.example
+*.env
+!*.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+!**/src/test/resources/**/*.crt
+secrets/
+
+# ---- Financial data, uploads and backups (personal data) ----
+data/
+backend/data/
+uploads/
+backups/
+*.dump
+*.dump.enc
+*.tar.gz.enc
+*.sql.gz
+# real broker / fund statements dropped into the project by accident
+*.cas.pdf
+statements/
+
+# ---- Backend (Maven / Java) ----
+backend/target/
+target/
+*.class
+hs_err_pid*.log
+replay_pid*.log
+.mvn/wrapper/maven-wrapper.jar
+
+# ---- Frontend (Node / Vite / TypeScript) ----
+node_modules/
+frontend/dist/
+dist/
+dist-ssr/
+*.tsbuildinfo
+.vite/
+.eslintcache
+coverage/
+.nyc_output/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Test output ----
+test-results/
+playwright-report/
+junit*.xml
+
+# ---- Logs and temporary files ----
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.swp
+*~
+
+# ---- IDEs and editors ----
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+.apt_generated/
+bin/
+
+# ---- Claude Code: shared launch config is committed, personal settings are not ----
+.claude/settings.local.json
+.claude/*.local.*
+
+# ---- Operating systems ----
+.DS_Store
+.AppleDouble
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

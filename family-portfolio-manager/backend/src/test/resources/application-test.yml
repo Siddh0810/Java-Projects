@@ -1,0 +1,21 @@
+app:
+  security:
+    jwt-secret: dGVzdC1vbmx5LXNlY3JldC1mYW1pbHktd2VhbHRoLW1hbmFnZXItMjU2Yml0cy14eHg=
+    refresh-cookie-secure: false
+    registration-mode: OPEN
+    auth-rate-limit-per-minute: 1000
+    api-rate-limit-per-minute: 100000
+  storage:
+    root: ${java.io.tmpdir}/family-wealth-test-files
+  market-data:
+    scheduler-enabled: false
+    nse-bhavcopy-enabled: false
+    amfi:
+      enabled: false
+  snapshots:
+    scheduler-enabled: false
+  notifications:
+    scheduler-enabled: false
+  documents:
+    # test-only key (32 bytes of 0x01); never used outside tests
+    encryption-key: AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=

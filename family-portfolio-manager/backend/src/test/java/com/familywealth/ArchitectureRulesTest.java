@@ -1,0 +1,117 @@
+package com.familywealth;
+
+import com.familywealth.holdings.dto.PortfolioDtos.HoldingView;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * The mandatory architecture rules (spec sections 30 and 35), checked against the source so a later change
+ * cannot quietly break them. Each failure message names the file that broke the rule.
+ */
+class ArchitectureRulesTest {
+    private static final Path MAIN = Paths.get("src/main/java/com/familywealth");
+    private static final Map<String, String> SOURCES = new TreeMap<>();
+
+    @BeforeAll
+    static void load() throws IOException {
+        try (Stream<Path> files = Files.walk(MAIN)) {
+            for (Path p : files.filter(f -> f.toString().endsWith(".java")).toList()) {
+                SOURCES.put(MAIN.relativize(p).toString().replace('\\', '/'), Files.readString(p));
+            }
+        }
+        assertThat(SOURCES).hasSizeGreaterThan(100);
+    }
+
+    /** TEST 12: manual entry, imports and every other source go through one processing engine. */
+    @Test
+    void onlyTheProcessingServiceWritesTheLedger() {
+        List<String> offenders = new ArrayList<>();
+        Pattern field = Pattern.compile("LedgerTransactionRepository\\s+(\\w+)");
+        SOURCES.forEach((file, src) -> {
+            if (file.equals("transaction/service/TransactionProcessingService.java")) return;
+            Matcher m = field.matcher(src);
+            while (m.find()) {
+                if (Pattern.compile("\\b" + m.group(1) + "\\.(save|saveAndFlush|saveAll|saveAllAndFlush|delete|deleteAll|deleteById|deleteAllInBatch)\\(").matcher(src).find()) {
+                    offenders.add(file);
+                }
+            }
+            if (src.contains("new LedgerTransaction(") && !file.startsWith("transaction/service/")) offenders.add(file + " (creates LedgerTransaction)");
+            if (src.contains("createNativeQuery") && src.toLowerCase(Locale.ROOT).matches("(?s).*(insert into|update|delete from)\\s+(ledger_)?transactions.*")) {
+                offenders.add(file + " (native SQL on the ledger)");
+            }
+        });
+        assertThat(offenders).as("files writing the ledger outside TransactionProcessingService").isEmpty();
+        assertThat(SOURCES.get("importer/service/ImportCommitService.java")).contains("processing.post(");
+    }
+
+    /** TEST 6: valuation and analytics only see normalised prices, never a particular provider. */
+    @Test
+    void calculationsDoNotDependOnMarketDataProviders() {
+        List<String> calc = List.of("holdings/", "analytics/", "snapshot/", "reports/", "networth/", "sip/", "watchlist/", "notification/", "transaction/");
+        List<String> offenders = SOURCES.entrySet().stream()
+                .filter(e -> calc.stream().anyMatch(e.getKey()::startsWith))
+                .filter(e -> e.getValue().contains("com.familywealth.marketdata.provider")
+                        || Pattern.compile("\\b(Eodhd|Amfi|MfApi|NseBhavcopy)\\w*Provider\\b").matcher(e.getValue()).find())
+                .map(Map.Entry::getKey).toList();
+        assertThat(offenders).as("calculation code that names a market data provider").isEmpty();
+    }
+
+    /** Money is BigDecimal throughout; floating point is allowed only where no money is involved. */
+    @Test
+    void noFloatingPointForMoney() {
+        Set<String> allowed = Set.of(
+                "analytics/engine/XirrCalculator.java",   // root-finding for a rate; inputs and outputs are BigDecimal
+                "analytics/engine/CagrCalculator.java",   // fractional power of a ratio, result is a rate
+                "importer/parse/CsvGridReader.java",      // delimiter-detection score
+                "importer/parse/ValueParsers.java");      // Excel date serial number
+        Pattern fp = Pattern.compile("\\b(double|float|Double|Float)\\b");
+        List<String> offenders = new ArrayList<>();
+        SOURCES.forEach((file, src) -> {
+            if (allowed.contains(file)) return;
+            String code = src.replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("//[^\\n]*", "").replaceAll("\"(\\\\.|[^\"\\\\])*\"", "\"\"");
+            if (fp.matcher(code).find()) offenders.add(file);
+        });
+        assertThat(offenders).as("files using float/double").isEmpty();
+    }
+
+    /** TEST 14: every holding valuation carries its source and freshness. */
+    @Test
+    void valuationsCarrySourceAndFreshness() {
+        Set<String> components = new HashSet<>();
+        for (var c : HoldingView.class.getRecordComponents()) components.add(c.getName());
+        assertThat(components).contains("price", "priceDate", "priceQuality", "priceProvider", "priceFetchedAt");
+    }
+
+    /** No trading: nothing in the code base places, modifies or cancels orders. */
+    @Test
+    void noTradingOrRedemptionCode() {
+        Pattern trading = Pattern.compile("(?i)\\b(placeOrder|place_order|submitOrder|cancelOrder|modifyOrder|kite\\.|/orders\\b)");
+        List<String> offenders = SOURCES.entrySet().stream().filter(e -> trading.matcher(e.getValue()).find()).map(Map.Entry::getKey).toList();
+        assertThat(offenders).isEmpty();
+    }
+
+    /** Never store brokerage passwords, trading passwords or OTPs. */
+    @Test
+    void noBrokerCredentialFields() throws IOException {
+        Pattern creds = Pattern.compile("(?i)(broker_?password|trading_?password|\\botp\\b|totp|pin_?code|tpin)");
+        List<String> offenders = new ArrayList<>();
+        SOURCES.forEach((file, src) -> { if (creds.matcher(src).find()) offenders.add(file); });
+        try (Stream<Path> sql = Files.walk(Paths.get("src/main/resources/db/migration"))) {
+            for (Path p : sql.filter(f -> f.toString().endsWith(".sql")).toList()) {
+                if (creds.matcher(Files.readString(p)).find()) offenders.add(p.getFileName().toString());
+            }
+        }
+        assertThat(offenders).isEmpty();
+    }
+}
