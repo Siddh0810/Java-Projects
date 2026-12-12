@@ -19,6 +19,11 @@ export const buildTheme = (mode: PaletteMode) =>
     },
     components: {
       MuiCard: { defaultProps: { variant: 'outlined' } },
+      // Dialogs never scroll sideways: their layout always fits, and anything wider is either a table (which
+      // scrolls inside its own TableContainer) or an element injected by a browser extension (e.g. a grammar
+      // checker's button and underline overlay inside a text field), which would otherwise add a horizontal scrollbar.
+      MuiDialog: { styleOverrides: { paper: { overflowX: 'hidden' } } },
+      MuiDialogContent: { styleOverrides: { root: { overflowX: 'hidden' } } },
       // On narrow screens a card's actions (filters, buttons) wrap below its title instead of running off the edge.
       MuiCardHeader: {
         styleOverrides: {

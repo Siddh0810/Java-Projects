@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableCell,
+import { Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableContainer, TableCell,
   TableHead, TableRow, TextField, Typography } from '@mui/material';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useMemo, useState } from 'react';
@@ -310,7 +310,7 @@ export function HistoryDialog({ t, onClose }: { t: Transaction; onClose: () => v
         </Box>
         <Typography variant="h6" gutterBottom>Version history</Typography>
         {h.loading ? <Loading /> : h.error ? <ErrorState message={h.error} /> : (
-          <Table size="small">
+          <TableContainer><Table size="small">
             <TableHead><TableRow><TableCell>#</TableCell><TableCell>Status</TableCell><TableCell>Date</TableCell>
               <TableCell align="right">Qty</TableCell><TableCell align="right">Net</TableCell><TableCell>Reason</TableCell></TableRow></TableHead>
             <TableBody>
@@ -323,7 +323,7 @@ export function HistoryDialog({ t, onClose }: { t: Transaction; onClose: () => v
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></TableContainer>
         )}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>

@@ -313,7 +313,7 @@ function AlertsDialog({ item, onClose, onChanged }: { item: WatchItem; onClose: 
           A price alert turns off after it fires; switch it back on to watch again.
         </Typography>
         {item.alerts.length > 0 && (
-          <Table size="small" sx={{ mb: 2 }}>
+          <TableContainer><Table size="small" sx={{ mb: 2 }}>
             <TableBody>{item.alerts.map((a) => (
               <TableRow key={a.id}>
                 <TableCell>{a.description}{a.note && <Typography variant="caption" display="block" color="text.secondary">{a.note}</Typography>}</TableCell>
@@ -325,7 +325,7 @@ function AlertsDialog({ item, onClose, onChanged }: { item: WatchItem; onClose: 
                 <TableCell align="right"><IconButton size="small" aria-label="Delete alert" onClick={() => act(() => api.delete(`/watchlists/alerts/${a.id}`))}><DeleteIcon fontSize="small" /></IconButton></TableCell>
               </TableRow>))}
             </TableBody>
-          </Table>)}
+          </Table></TableContainer>)}
         <Typography variant="subtitle2" sx={{ mb: 1.5 }}>New alert</Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
           <TextField select size="small" label="When" value={kind} onChange={(e) => setKind(e.target.value as AlertKind)} sx={{ minWidth: 220 }}>

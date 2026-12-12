@@ -133,7 +133,7 @@ function LotsDialog({ holding, onClose }: { holding: Holding; onClose: () => voi
           Sales and redemptions consume the oldest lots first (FIFO). Bonus lots have zero cost; transferred and merged lots keep their original dates.
         </Typography>
         {lots.loading ? <Loading /> : lots.error ? <ErrorState message={lots.error} /> : (
-          <Table size="small">
+          <TableContainer><Table size="small">
             <TableHead><TableRow><TableCell>Acquired</TableCell><TableCell>Origin</TableCell><TableCell align="right">Original qty</TableCell>
               <TableCell align="right">Remaining qty</TableCell><TableCell align="right">Original cost</TableCell><TableCell align="right">Remaining cost (INR)</TableCell><TableCell>Txn</TableCell></TableRow></TableHead>
             <TableBody>
@@ -146,7 +146,7 @@ function LotsDialog({ holding, onClose }: { holding: Holding; onClose: () => voi
                 </TableRow>
               ))}
             </TableBody>
-          </Table>
+          </Table></TableContainer>
         )}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>

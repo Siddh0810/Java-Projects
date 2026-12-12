@@ -338,7 +338,7 @@ function HistoryDialog({ item, onClose }: { item: NwItem; onClose: () => void })
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
         {values.loading ? <Loading /> : !values.data?.length ? <Typography color="text.secondary">No values recorded yet.</Typography> : (
-          <Table size="small">
+          <TableContainer><Table size="small">
             <TableHead><TableRow><TableCell>As of</TableCell><TableCell align="right">Amount</TableCell><TableCell>Source</TableCell><TableCell>Note</TableCell><TableCell /></TableRow></TableHead>
             <TableBody>{values.data.map((v) => (
               <TableRow key={v.id}><TableCell>{formatDate(v.asOf)}</TableCell><TableCell align="right"><Money value={v.amount} /></TableCell>
@@ -346,7 +346,7 @@ function HistoryDialog({ item, onClose }: { item: NwItem; onClose: () => void })
                 <TableCell align="right"><IconButton size="small" aria-label="Remove value" onClick={() => setRemoving(v)}><DeleteIcon fontSize="small" /></IconButton></TableCell>
               </TableRow>))}
             </TableBody>
-          </Table>)}
+          </Table></TableContainer>)}
       </DialogContent>
       <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
       {removing && <ConfirmDialog open danger title="Remove this value?" confirmLabel="Remove"

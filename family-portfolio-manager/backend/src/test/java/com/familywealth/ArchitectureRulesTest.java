@@ -101,6 +101,26 @@ class ArchitectureRulesTest {
         assertThat(offenders).isEmpty();
     }
 
+    /** The committed templates must never carry real secrets: values belong in .env, which git ignores. */
+    @Test
+    void envTemplatesHoldNoSecrets() throws IOException {
+        Set<String> secretKeys = Set.of("JWT_SECRET", "SMTP_PASSWORD", "DOCUMENT_ENCRYPTION_KEY", "EODHD_API_KEY", "BACKUP_PASSPHRASE", "SMTP_USERNAME");
+        Set<String> placeholders = Set.of("", "change-me");
+        List<String> offenders = new ArrayList<>();
+        for (Path p : List.of(Paths.get("../.env.example"), Paths.get("../frontend/.env.example"))) {
+            if (!Files.exists(p)) continue;
+            for (String line : Files.readAllLines(p)) {
+                String l = line.strip();
+                if (l.startsWith("#") || !l.contains("=")) continue;
+                String key = l.substring(0, l.indexOf('=')).strip(), value = l.substring(l.indexOf('=') + 1).strip();
+                if ((secretKeys.contains(key) || key.endsWith("PASSWORD") || key.endsWith("_KEY") || key.endsWith("SECRET")) && !placeholders.contains(value)) {
+                    offenders.add(p.getFileName() + ": " + key + " has a value");          // the value itself is never printed
+                }
+            }
+        }
+        assertThat(offenders).as("secrets in committed .env templates (put them in .env instead)").isEmpty();
+    }
+
     /** Never store brokerage passwords, trading passwords or OTPs. */
     @Test
     void noBrokerCredentialFields() throws IOException {
