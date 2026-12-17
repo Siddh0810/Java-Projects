@@ -33,6 +33,6 @@ public class InstrumentController {
     public InstrumentView create(@Valid @RequestBody InstrumentRequest req) { return service.create(req); }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_ADMIN', 'ADMIN')")
     public InstrumentView update(@PathVariable Long id, @Valid @RequestBody InstrumentRequest req) { return service.update(id, req); }
 }

@@ -11,7 +11,12 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 
 public interface ImportJobRepository extends JpaRepository<ImportJob, Long> {
-    Page<ImportJob> findAllByOrderByIdDesc(Pageable pageable);
+    /** Imports started by any user of the household (what a family administrator sees). */
+    @Query("select j from ImportJob j where j.createdBy in (select u.id from User u where u.householdId = ?1) order by j.id desc")
+    Page<ImportJob> findByHousehold(Long householdId, Pageable pageable);
+
+    @Query("select count(j) > 0 from ImportJob j where j.id = ?1 and j.createdBy in (select u.id from User u where u.householdId = ?2)")
+    boolean belongsToHousehold(Long jobId, Long householdId);
 
     Page<ImportJob> findByCreatedByOrderByIdDesc(Long createdBy, Pageable pageable);
 

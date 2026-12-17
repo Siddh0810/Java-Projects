@@ -1,11 +1,13 @@
-import { Alert, Box, Button, Card, CardContent, Link, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Card, CardContent, Checkbox, FormControlLabel, FormHelperText, Link, Stack, TextField, Typography } from '@mui/material';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link as RouterLink, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { api, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import type { RegistrationStatus } from '../api/types';
+import { clearSignOutReason, peekSignOutReason } from '../auth/session';
 
 export const passwordSchema = z.string()
   .min(10, 'At least 10 characters').max(128)
@@ -25,18 +27,23 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-const loginSchema = z.object({ email: z.string().email('Enter a valid email'), password: z.string().min(1, 'Required') });
+const loginSchema = z.object({ email: z.string().trim().email('Enter a valid email'), password: z.string().min(1, 'Required') });
 
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
+  const [signedOut] = useState(peekSignOutReason);
+  useEffect(() => { clearSignOutReason(); }, []);   // shown once: a later visit to this page starts clean
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
   if (user) return <Navigate to="/" replace />;
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/';
   return (
     <Shell title="Sign in">
+      {signedOut === 'idle' && <Alert severity="info" sx={{ mb: 2 }}>You were signed out after a period of inactivity, to keep your family's data safe.</Alert>}
+      {signedOut === 'expired' && <Alert severity="info" sx={{ mb: 2 }}>Your sign-in has expired. Please sign in again.</Alert>}
+      {(location.state as { registered?: boolean })?.registered && <Alert severity="success" sx={{ mb: 2 }}>Your family space is ready. Sign in to start.</Alert>}
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Stack component="form" spacing={2} noValidate onSubmit={handleSubmit(async (v) => {
         setError(null);
@@ -55,34 +62,85 @@ export function LoginPage() {
 }
 
 const registerSchema = z.object({
-  fullName: z.string().min(1, 'Required').max(150), email: z.string().email('Enter a valid email'),
+  householdName: z.string().max(100).optional(),
+  fullName: z.string().min(1, 'Required').max(150), email: z.string().trim().email('Enter a valid email'),
   password: passwordSchema, confirm: z.string(),
+  acceptTerms: z.boolean().refine((v) => v, 'Please accept the terms and privacy notice'),
 }).refine((v) => v.password === v.confirm, { path: ['confirm'], message: 'Passwords do not match' });
 
-export function RegisterPage() {
+/** Creates a new family space with this person as its administrator. */
+function SignUpForm({ inviteToken, disabled }: { inviteToken?: string; disabled?: boolean }) {
   const navigate = useNavigate();
-  const [status, setStatus] = useState<{ registrationOpen: boolean; bootstrapRequired: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof registerSchema>>({ resolver: zodResolver(registerSchema) });
-  useEffect(() => { api.get('/auth/registration-status').then((r) => setStatus(r.data)).catch(() => setStatus(null)); }, []);
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof registerSchema>>({
+    resolver: zodResolver(registerSchema), defaultValues: { acceptTerms: false },
+  });
   return (
-    <Shell title="Create account">
-      {status?.bootstrapRequired && <Alert severity="info" sx={{ mb: 2 }}>This is the first account, so it will become the family administrator.</Alert>}
-      {status && !status.registrationOpen && <Alert severity="warning" sx={{ mb: 2 }}>Self-registration is disabled. Ask your family administrator for an account.</Alert>}
-      {status?.registrationOpen && !status.bootstrapRequired && <Alert severity="info" sx={{ mb: 2 }}>New accounts see no financial data until an administrator grants access.</Alert>}
+    <>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Stack component="form" spacing={2} noValidate onSubmit={handleSubmit(async ({ confirm: _c, ...v }) => {
         setError(null);
-        try { await api.post('/auth/register', v); navigate('/login'); } catch (e) { setError(errorMessage(e)); }
+        try {
+          await api.post('/auth/register', { ...v, householdName: v.householdName?.trim() || undefined, inviteToken });
+          navigate('/login', { state: { registered: true } });
+        } catch (e) { setError(errorMessage(e)); }
       })}>
-        <TextField label="Full name" {...register('fullName')} error={!!errors.fullName} helperText={errors.fullName?.message} />
+        <TextField label="Family name" placeholder="e.g. Sharma family" {...register('householdName')}
+                   helperText="Shown at the top of the app. You can change it later." />
+        <TextField label="Your name" {...register('fullName')} error={!!errors.fullName} helperText={errors.fullName?.message} />
         <TextField label="Email" type="email" autoComplete="email" {...register('email')} error={!!errors.email} helperText={errors.email?.message} />
         <TextField label="Password" type="password" autoComplete="new-password" {...register('password')} error={!!errors.password}
                    helperText={errors.password?.message ?? '10+ characters with upper-case, lower-case and a digit'} />
         <TextField label="Confirm password" type="password" autoComplete="new-password" {...register('confirm')} error={!!errors.confirm} helperText={errors.confirm?.message} />
-        <Button type="submit" variant="contained" size="large" disabled={isSubmitting || status?.registrationOpen === false}>Create account</Button>
+        <Box>
+          <FormControlLabel control={<Checkbox {...register('acceptTerms')} />}
+                            label={<>I accept the <Link component={RouterLink} to="/terms" target="_blank" rel="noopener">terms and privacy notice</Link></>} />
+          {errors.acceptTerms && <FormHelperText error>{errors.acceptTerms.message}</FormHelperText>}
+        </Box>
+        <Button type="submit" variant="contained" size="large" disabled={isSubmitting || disabled}>Create family space</Button>
         <Link component={RouterLink} to="/login">Already have an account? Sign in</Link>
       </Stack>
+    </>
+  );
+}
+
+export function RegisterPage() {
+  const [status, setStatus] = useState<RegistrationStatus | null>(null);
+  useEffect(() => { api.get<RegistrationStatus>('/auth/registration-status').then((r) => setStatus(r.data)).catch(() => setStatus(null)); }, []);
+  const closed = status !== null && !status.registrationOpen;
+  return (
+    <Shell title="Create your family space">
+      {status?.bootstrapRequired && <Alert severity="info" sx={{ mb: 2 }}>This is the first account. You will manage your family and also run this app (prices, invites, server checks).</Alert>}
+      {closed && <Alert severity="warning" sx={{ mb: 2 }}>Sign-up needs an invite link. Ask the person who runs this app for one. If your family already uses the app, ask your family administrator to add you.</Alert>}
+      {status?.registrationOpen && !status.bootstrapRequired && <Alert severity="info" sx={{ mb: 2 }}>You will get a private space for your family. Nobody from other families can see it.</Alert>}
+      <SignUpForm disabled={closed} />
+    </Shell>
+  );
+}
+
+/** The page an invite link opens: /join/<token>. */
+export function JoinPage() {
+  const { token = '' } = useParams();
+  const [check, setCheck] = useState<{ valid: boolean; expiresAt?: string } | null>(null);
+  useEffect(() => {
+    api.post('/auth/invite-check', { token }).then((r) => setCheck(r.data)).catch(() => setCheck({ valid: false }));
+  }, [token]);
+  return (
+    <Shell title="Create your family space">
+      {check === null ? <Typography color="text.secondary">Checking your invite…</Typography> : check.valid ? (
+        <>
+          <Alert severity="success" sx={{ mb: 2 }}>
+            You have been invited to use Family Wealth Manager. Your family gets its own private space.
+            {check.expiresAt && ` The invite is valid until ${new Date(check.expiresAt).toLocaleDateString()}.`}
+          </Alert>
+          <SignUpForm inviteToken={token} />
+        </>
+      ) : (
+        <>
+          <Alert severity="error" sx={{ mb: 2 }}>This invite link is not valid any more: it was used, has expired or was withdrawn. Ask for a new one.</Alert>
+          <Link component={RouterLink} to="/login">Go to sign in</Link>
+        </>
+      )}
     </Shell>
   );
 }
@@ -90,7 +148,7 @@ export function RegisterPage() {
 export function ForgotPasswordPage() {
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.string().email('Enter a valid email') })) });
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.string().trim().email('Enter a valid email') })) });
   return (
     <Shell title="Reset password">
       {done ? <Alert severity="success">{done}</Alert> : (

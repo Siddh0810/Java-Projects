@@ -26,7 +26,7 @@ export function DemergerReview() {
         values are incomplete until they started trading. Enter each demerger's date to record it properly: the parent purchase gets its
         full original cost back, the demerger moves the same cost to the new shares on that date, and the placeholder purchases are reversed.
         They are found from the broker's own labels and from purchases dated before the shares ever traded (this needs price history,
-        Admin → Market Data).
+        Platform → Market Data).
       </Typography>
       {list.data.map((c) => (
         <CandidateCard key={`${c.familyMemberId}-${c.accountId}-${c.suggestedParentId ?? c.children[0].instrumentId}`} c={c}

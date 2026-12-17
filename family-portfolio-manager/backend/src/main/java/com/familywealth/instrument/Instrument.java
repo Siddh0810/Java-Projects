@@ -35,6 +35,18 @@ public class Instrument extends Auditable {
     private boolean active = true;
     @Column(name = "provider_symbol")
     private String providerSymbol;
+    /** Set when the instrument is private to one family (no market identifier); null = shared by everyone. */
+    @Column(name = "household_id")
+    private Long householdId;
+
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
+
+    /** A market identifier makes a security public information that every family may share. */
+    public boolean hasMarketIdentifier() {
+        return (symbol != null && !symbol.isBlank() && exchange != null && !exchange.isBlank())
+                || (schemeCode != null && !schemeCode.isBlank()) || (isin != null && !isin.isBlank());
+    }
 
     public Long getId() { return id; }
     public AssetType getAssetType() { return assetType; }

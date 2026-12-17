@@ -173,7 +173,7 @@ public class NotificationChecks {
                     + ": " + e.failed() + " of " + e.requested() + " not updated";
             String body = (e.firstProblem() == null ? "" : e.firstProblem() + "\n") + "Affected holdings keep their last known price and are marked as such.";
             for (User u : users.findAll()) {
-                if (u.isEnabled() && u.getRoles().contains(Role.ADMIN)) {
+                if (u.isEnabled() && u.getRoles().contains(Role.PLATFORM_ADMIN)) {
                     inTx(() -> notifications.notify(u.getId(), NotificationType.PROVIDER_FAILURE, title, body, "/admin/market-data", "run:" + e.runId()) == Outcome.CREATED ? 1 : 0);
                 }
             }
@@ -233,7 +233,7 @@ public class NotificationChecks {
             }).sorted().toList();
             String body = String.join("\n", names.subList(0, Math.min(8, names.size()))) + (names.size() > 8 ? "\n… and " + (names.size() - 8) + " more" : "")
                     + "\nThey are left out of totals until a current price arrives.";
-            boolean admin = u.getRoles().contains(Role.ADMIN);
+            boolean admin = u.getRoles().contains(Role.PLATFORM_ADMIN);
             // Only when the set of unpriced holdings changes, not every day.
             if (notifications.notify(u.getId(), NotificationType.MISSING_MARKET_DATA, unpriced.size() + " holding(s) have no current price", body,
                     admin ? "/admin/market-data" : "/holdings/all", "missing:" + Integer.toHexString(unpriced.hashCode())) == Outcome.CREATED) created++;
@@ -285,7 +285,7 @@ public class NotificationChecks {
     // ================================================================== helpers
 
     private Set<Long> visibleFor(User u) {
-        return access.visibleMemberIdsFor(u.getId(), u.getRoles().contains(Role.ADMIN), u.getLinkedMemberId());
+        return access.visibleMemberIdsFor(u.getId(), u.getRoles().contains(Role.ADMIN), u.getLinkedMemberId(), u.getHouseholdId());
     }
 
     private String holders(List<Holding> hs) {

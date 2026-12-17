@@ -31,6 +31,12 @@ public class AuthController {
         return auth.registrationStatus();
     }
 
+    /** Whether an invite link can still be used (the join page checks before showing the form). */
+    @PostMapping("/invite-check")
+    public com.familywealth.household.HouseholdDtos.InviteCheck inviteCheck(@Valid @RequestBody com.familywealth.household.HouseholdDtos.InviteCheckRequest req) {
+        return auth.inviteCheck(req.token());
+    }
+
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public UserView register(@Valid @RequestBody RegisterRequest req) {
@@ -40,7 +46,7 @@ public class AuthController {
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http, HttpServletResponse res) {
         var issued = auth.login(req, http.getRemoteAddr(), http.getHeader(HttpHeaders.USER_AGENT));
-        setRefreshCookie(res, issued.refreshToken(), props.security().refreshTokenTtl());
+        setRefreshCookie(res, issued.refreshToken(), untilSessionEnds(issued));
         return issued.response();
     }
 
@@ -48,7 +54,7 @@ public class AuthController {
     public TokenResponse refresh(@CookieValue(name = REFRESH_COOKIE, required = false) String refreshToken,
                                  HttpServletRequest http, HttpServletResponse res) {
         var issued = auth.refresh(refreshToken, http.getRemoteAddr(), http.getHeader(HttpHeaders.USER_AGENT));
-        setRefreshCookie(res, issued.refreshToken(), props.security().refreshTokenTtl());
+        setRefreshCookie(res, issued.refreshToken(), untilSessionEnds(issued));
         return issued.response();
     }
 
@@ -86,6 +92,13 @@ public class AuthController {
     @PutMapping("/me")
     public UserView updateMe(@Valid @RequestBody UpdateProfileRequest req) {
         return auth.updateProfile(CurrentUser.get().userId(), req);
+    }
+
+    /** The refresh cookie lasts as long as the token behind it: never past the session's maximum age. */
+    private Duration untilSessionEnds(AuthService.IssuedTokens issued) {
+        Duration left = Duration.between(java.time.Instant.now(), issued.response().sessionExpiresAt());
+        Duration ttl = props.security().refreshTokenTtl();
+        return left.compareTo(ttl) < 0 ? (left.isNegative() ? Duration.ZERO : left) : ttl;
     }
 
     private void setRefreshCookie(HttpServletResponse res, String value, Duration maxAge) {

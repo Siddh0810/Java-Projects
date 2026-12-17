@@ -1,3 +1,4 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decimalText, fieldsFor, toPayload, transactionSchema, typesFor } from './transactionForm';
 
 const base = { familyMemberId: 1, accountId: 2, instrumentId: 3, tradeDate: '2024-01-10' };
@@ -69,5 +70,17 @@ describe('exact decimals', () => {
   it('accepts numbers when correcting an existing transaction', () => {
     expect(decimalText.parse(1234.5)).toBe('1234.5');
     expect(decimalText.parse(' 1,00,000 ')).toBe('100000');
+  });
+});
+
+describe('trade date', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("accepts today's date just after midnight (India is ahead of UTC)", () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 13, 0, 30));          // 00:30 local time
+    const r = transactionSchema.safeParse({ familyMemberId: 1, accountId: 2, instrumentId: 3, type: 'BUY', quantity: '1', price: '1', tradeDate: '2026-12-13' });
+    expect(r.success).toBe(true);
+    expect(transactionSchema.safeParse({ familyMemberId: 1, accountId: 2, instrumentId: 3, type: 'BUY', quantity: '1', price: '1', tradeDate: '2026-12-14' }).success).toBe(false);
   });
 });

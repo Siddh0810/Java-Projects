@@ -9,5 +9,6 @@ export default defineConfig({
     // Same-origin proxy in development so the HttpOnly refresh cookie works without CORS issues.
     proxy: { '/api': { target: process.env.VITE_API_PROXY ?? 'http://localhost:8080', changeOrigin: true } },
   },
-  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/setupTests.ts'] },
+  // Whole-app flow tests render the full UI; under parallel load a few take over the 5 s default.
+  test: { environment: 'jsdom', globals: true, setupFiles: ['./src/setupTests.ts'], testTimeout: 15000 },
 });

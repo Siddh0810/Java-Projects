@@ -163,12 +163,16 @@ public class HoldingsCalculationService {
 
     /** Compares the stored projection with a fresh replay of the ledger. Never modifies data. */
     @Transactional(readOnly = true)
-    public List<Mismatch> verifyAll() {
+    public List<Mismatch> verifyAll() { return verify(null); }
+
+    /** As {@link #verifyAll()}, limited to positions of the given members (null = everyone, for platform checks). */
+    @Transactional(readOnly = true)
+    public List<Mismatch> verify(Set<Long> memberIds) {
         List<Mismatch> out = new ArrayList<>();
         Map<PositionKey, PositionState> cache = new HashMap<>();
         Set<PositionKey> ledgerKeys = new HashSet<>();
         for (Object[] row : txns.findAllActivePositionKeys()) {
-            ledgerKeys.add(new PositionKey((Long) row[0], (Long) row[1], (Long) row[2]));
+            if (memberIds == null || memberIds.contains((Long) row[0])) ledgerKeys.add(new PositionKey((Long) row[0], (Long) row[1], (Long) row[2]));
         }
         for (PositionKey key : ledgerKeys) {
             PositionState s;
@@ -190,6 +194,7 @@ public class HoldingsCalculationService {
             compare(out, key, "incomeBase", h.getIncomeBase(), s.incomeBase());
         }
         for (Holding h : holdings.findAll()) {
+            if (memberIds != null && !memberIds.contains(h.getFamilyMemberId())) continue;
             var key = new PositionKey(h.getFamilyMemberId(), h.getAccountId(), h.getInstrumentId());
             if (!ledgerKeys.contains(key)) out.add(new Mismatch(key, "holding", h.getQuantity(), null, "Holding has no active ledger transactions"));
         }

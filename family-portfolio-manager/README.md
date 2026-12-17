@@ -136,7 +136,11 @@ Environments: `dev` profile (from source, open registration, dev secret), `test`
 | `JWT_SECRET` | Base64, ≥ 32 bytes. **Required outside dev** |
 | `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL` | ISO-8601 durations (default 15 min / 14 days) |
 | `REFRESH_COOKIE_SECURE` | `true` behind HTTPS (required in production) |
-| `REGISTRATION_MODE` | `FIRST_USER_ONLY` (default) or `OPEN` |
+| `REGISTRATION_MODE` | `INVITE_ONLY` (default: new families join with an invite link) or `OPEN` (anyone can create a family space). The platform administrator can switch this in the app; `FIRST_USER_ONLY` is the old name of `INVITE_ONLY`. |
+| `HTTP_BIND` | `127.0.0.1` (default: only this computer can open the app on port 3000) or `0.0.0.0` to allow other devices on your network. Plain HTTP: use `docker-compose.prod.yml` (HTTPS) for anything beyond your home network. |
+| `SESSION_IDLE_TIMEOUT` | Sign out after this long without activity (default `PT30M`, i.e. 30 minutes). A warning appears 2 minutes before. |
+| `SESSION_MAX_AGE` | Password needed again after this long, however active (default `P7D`, i.e. 7 days). |
+| `TOPUP_CHECK_CRON` | When the Lumpsum Check runs (default `0 0 12 * * MON-FRI`: 12:00 on weekdays, India time). `TOPUP_SCHEDULER_ENABLED=false` turns it off. Needs `EODHD_API_KEY` with real-time (delayed) quotes. |
 | `CORS_ALLOWED_ORIGINS`, `FRONTEND_URL` | Frontend origin (used for CORS and reset links) |
 | `SMTP_*`, `MAIL_FROM` | Email for password reset. If unset, emails are **not sent** and a warning names the missing settings |
 

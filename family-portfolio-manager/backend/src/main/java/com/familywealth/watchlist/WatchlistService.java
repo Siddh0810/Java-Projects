@@ -172,7 +172,7 @@ public class WatchlistService {
     @Transactional
     public Long addItem(Long userId, Long listId, ItemRequest r, LocalDate today) {
         Watchlist w = ownedList(userId, listId);
-        Instrument ins = instruments.findById(r.instrumentId()).orElseThrow(() -> new NotFoundException("Instrument", r.instrumentId()));
+        Instrument ins = instruments.findVisible(r.instrumentId(), com.familywealth.auth.security.CurrentUser.get().householdId()).orElseThrow(() -> new NotFoundException("Instrument", r.instrumentId()));
         if (items.findByWatchlistIdAndInstrumentId(w.getId(), ins.getId()).isPresent()) {
             throw new ConflictException("ALREADY_WATCHED", ins.getName() + " is already on " + w.getName());
         }

@@ -11,12 +11,17 @@ import java.util.Optional;
 public interface InstrumentRepository extends JpaRepository<Instrument, Long> {
     @Query("""
             select i from Instrument i
-            where (:assetType is null or i.assetType = :assetType)
+            where (i.householdId is null or i.householdId = :householdId)
+              and (:assetType is null or i.assetType = :assetType)
               and (:q is null or lower(i.name) like lower(concat('%', :q, '%'))
                    or lower(i.symbol) like lower(concat('%', :q, '%'))
                    or i.schemeCode = :q or upper(i.isin) = upper(:q))
             order by i.name""")
-    Page<Instrument> search(String q, AssetType assetType, Pageable pageable);
+    Page<Instrument> search(String q, AssetType assetType, Long householdId, Pageable pageable);
+
+    /** An instrument the household may use: shared, or private to that household. */
+    @Query("select i from Instrument i where i.id = ?1 and (i.householdId is null or i.householdId = ?2)")
+    Optional<Instrument> findVisible(Long id, Long householdId);
 
     @Query("select i from Instrument i where upper(i.symbol) = upper(?1) and upper(i.exchange) = upper(?2)")
     Optional<Instrument> findBySymbolAndExchange(String symbol, String exchange);

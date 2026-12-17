@@ -42,17 +42,17 @@ public class NotificationController {
     @Operation(summary = "Your notification preferences per type, and which channels are available")
     @GetMapping("/settings")
     public NotificationService.Settings settings() {
-        return service.settings(CurrentUser.get().userId(), CurrentUser.get().isAdmin());
+        return service.settings(CurrentUser.get().userId(), CurrentUser.get().isPlatformAdmin());
     }
 
     @PutMapping("/settings")
     public NotificationService.Settings updateSettings(@RequestBody List<NotificationService.PreferenceUpdate> updates) {
-        return service.updateSettings(CurrentUser.get().userId(), CurrentUser.get().isAdmin(), updates);
+        return service.updateSettings(CurrentUser.get().userId(), CurrentUser.get().isPlatformAdmin(), updates);
     }
 
     @Operation(summary = "Run the end-of-day and SIP reminder checks now (normally scheduled)")
     @PostMapping("/run-checks")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public Map<String, NotificationChecks.Counts> runChecks() {
         return Map.of("endOfDay", checks.endOfDay(), "sipReminders", checks.sipReminders());
     }

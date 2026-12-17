@@ -69,7 +69,7 @@ public class MarketDataController {
 
     @Operation(summary = "Fetch latest prices now (all held instruments, or the given ids) and optionally FX")
     @PostMapping("/refresh")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public List<RunView> refreshNow(@RequestBody(required = false) RefreshRequest req) {
         List<RunView> out = new ArrayList<>();
         out.add(view(refresh.refreshPrices(MarketDataRun.Trigger.MANUAL, req == null ? null : req.instrumentIds())));
@@ -79,7 +79,7 @@ public class MarketDataController {
 
     @Operation(summary = "Load daily price history for one instrument")
     @PostMapping("/backfill")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public RunView backfill(@Valid @RequestBody BackfillRequest req) {
         return view(refresh.backfill(req.instrumentId(), req.from(), req.to(), MarketDataRun.Trigger.MANUAL));
     }
@@ -88,28 +88,29 @@ public class MarketDataController {
 
     @Operation(summary = "Start loading daily price history for every instrument ever held (runs in the background; see runs)")
     @PostMapping("/backfill-all")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public RunView backfillAll(@RequestBody(required = false) BackfillAllRequest req) {
         return view(refresh.startBackfillAll(req == null ? null : req.from(), MarketDataRun.Trigger.MANUAL));
     }
 
     @GetMapping("/runs")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public List<RunView> runs(@RequestParam(defaultValue = "30") int limit) {
         return runs.findByOrderByIdDesc(PageRequest.of(0, Math.min(limit, 200))).stream().map(this::view).toList();
     }
 
     @GetMapping("/runs/{id}")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public RunView run(@PathVariable Long id) {
         return view(runs.findById(id).orElseThrow(() -> new NotFoundException("Market data run", id)));
     }
 
     @GetMapping("/coverage")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     @Transactional(readOnly = true)
     public List<CoverageRow> coverage() {
-        List<Instrument> held = instruments.findAllById(holdings.findHeldInstrumentIds());
+        // A family's private instruments are its own business, and no provider prices them anyway.
+        List<Instrument> held = instruments.findAllById(holdings.findHeldInstrumentIds()).stream().filter(i -> i.getHouseholdId() == null).toList();
         Map<Long, PriceQuote> quotes = lookup.latest(held.stream().map(Instrument::getId).toList());
         return held.stream().sorted(Comparator.comparing(Instrument::getName)).map(i -> {
             Optional<MarketDataProvider> p = registry.forLatest(i);

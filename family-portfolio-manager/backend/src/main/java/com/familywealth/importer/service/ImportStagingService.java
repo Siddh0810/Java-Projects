@@ -320,7 +320,8 @@ public class ImportStagingService {
         boolean holdingsJob = job.getJobKind() == ImportPreset.Kind.HOLDINGS;
         Set<Long> allowed = holdingsJob ? access.visibleMemberIds() : access.editableMemberIds();
         DbReferenceResolver resolver = new DbReferenceResolver(job.getSourceCode(), job.getDefaultMemberId(), job.getDefaultAccountId(),
-                options.defaultExchange(), allowed, !holdingsJob, members, accounts, instruments, mappings.findAll());
+                options.defaultExchange(), allowed, !holdingsJob, CurrentUser.get().householdId(), members, accounts, instruments,
+                mappings.findByHouseholdId(CurrentUser.get().householdId()));
         RowNormalizer normalizer = new RowNormalizer(job.getPreset(), mapping, options, resolver);
 
         List<Staged> staged = new ArrayList<>();
@@ -378,7 +379,7 @@ public class ImportStagingService {
         if (!s.errors.isEmpty()) return;
         try {
             InvestmentAccount account = accounts.findById(req.accountId()).orElseThrow();
-            Instrument instrument = req.instrumentId() == null ? null : instruments.findById(req.instrumentId()).orElseThrow();
+            Instrument instrument = req.instrumentId() == null ? null : instruments.findVisible(req.instrumentId(), com.familywealth.auth.security.CurrentUser.get().householdId()).orElseThrow();
             s.preview = validator.toEntity(req, account, instrument);
         } catch (ApiException e) {
             s.errors.add(new RowIssue(null, e.getCode(), e.getMessage()));
@@ -644,7 +645,8 @@ public class ImportStagingService {
     ImportJob loadVisible(Long id) {
         ImportJob job = jobs.findById(id).orElseThrow(() -> new NotFoundException("Import", id));
         var me = CurrentUser.get();
-        if (!me.isAdmin() && !Objects.equals(job.getCreatedBy(), me.userId())) throw new NotFoundException("Import", id);
+        boolean mine = Objects.equals(job.getCreatedBy(), me.userId());
+        if (!mine && !(me.isAdmin() && jobs.belongsToHousehold(id, me.householdId()))) throw new NotFoundException("Import", id);
         return job;
     }
 

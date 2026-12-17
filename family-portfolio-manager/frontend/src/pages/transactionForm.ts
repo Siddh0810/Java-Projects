@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isoDate } from '../utils/format';
 import { CASH_TXN_TYPES, MF_TXN_TYPES, SECURITY_TXN_TYPES, type AssetType, type TransactionType } from '../api/types';
 
 export type FieldKey = 'quantity' | 'price' | 'grossAmount' | 'charges' | 'taxes' | 'ratio';
@@ -43,19 +44,21 @@ export const HELP: Partial<Record<TransactionType, string>> = {
  * BigDecimal. Converting to a JavaScript number first would silently change long decimals
  * (123456789.123456789 becomes 123456789.12345679). Thousands separators are accepted: 1,23,456.50.
  */
+// The form field holds text, so its input type is string (zod 4 would otherwise call a preprocessed input "unknown").
 export const decimalText = z.preprocess(
   (v) => (typeof v === 'number' ? String(v) : typeof v === 'string' ? v.trim().replace(/,/g, '') : v),
   z.union([z.literal(''), z.string().regex(/^-?\d+(\.\d+)?$/, 'Enter a number, e.g. 1234.50')]),
-);
+) as unknown as z.ZodType<string, string>;
 
 const num = decimalText.optional();
 
 export const transactionSchema = z.object({
-  familyMemberId: z.coerce.number().positive('Select a family member'),
-  accountId: z.coerce.number().positive('Select an account'),
+  familyMemberId: z.coerce.number<number>().positive('Select a family member'),
+  accountId: z.coerce.number<number>().positive('Select an account'),
   instrumentId: z.number().nullable().optional(),
   type: z.string().min(1, 'Select a type'),
-  tradeDate: z.string().min(1, 'Required').refine((d) => new Date(d) <= new Date(), 'Cannot be in the future')
+  // Compare calendar dates (YYYY-MM-DD): new Date('2026-12-13') is midnight UTC, which in India is 5:30 am, so today would look like the future.
+  tradeDate: z.string().min(1, 'Required').refine((d) => d <= isoDate(), 'Cannot be in the future')
     .refine((d) => d >= '1950-01-01', 'Check the year: dates before 1950 are not accepted'),
   quantity: num, price: num, grossAmount: num, charges: num, taxes: num,
   ratioFrom: num, ratioTo: num,

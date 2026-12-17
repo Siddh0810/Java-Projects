@@ -11,5 +11,7 @@ public interface MarketDataRunRepository extends JpaRepository<MarketDataRun, Lo
 
     List<MarketDataRun> findByStatusAndHeartbeatAtBefore(MarketDataRun.Status status, Instant before);
 
+    boolean existsByStatus(MarketDataRun.Status status);
+
     java.util.Optional<MarketDataRun> findFirstByTypeAndStatusInOrderByIdDesc(MarketDataRun.Type type, java.util.Collection<MarketDataRun.Status> statuses);
 }

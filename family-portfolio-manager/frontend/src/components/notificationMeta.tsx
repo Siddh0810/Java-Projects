@@ -7,6 +7,7 @@ import SipIcon from '@mui/icons-material/EventRepeatOutlined';
 import MissingIcon from '@mui/icons-material/HelpOutlineOutlined';
 import FailureIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import ImportIcon from '@mui/icons-material/UploadFileOutlined';
+import TopupIcon from '@mui/icons-material/SavingsOutlined';
 import type { ReactNode } from 'react';
 import type { NotificationType } from '../api/types';
 
@@ -20,6 +21,7 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; icon: 
   MISSING_MARKET_DATA: { label: 'Missing prices', icon: <MissingIcon fontSize="small" />, color: 'warning' },
   PROVIDER_FAILURE: { label: 'Refresh problem', icon: <FailureIcon fontSize="small" />, color: 'error' },
   IMPORT_COMPLETED: { label: 'Import', icon: <ImportIcon fontSize="small" />, color: 'success' },
+  TOPUP_SIGNAL: { label: 'Lumpsum check', icon: <TopupIcon fontSize="small" />, color: 'info' },
 };
 
 /** "5 min ago", "3 h ago", or a date: in the viewer's own time zone. */

@@ -24,7 +24,7 @@ public class InstrumentService {
     @Transactional(readOnly = true)
     public PageResponse<InstrumentView> search(String q, AssetType type, int page, int size) {
         String query = q == null || q.isBlank() ? null : q.trim();
-        return PageResponse.of(repo.search(query, type, com.familywealth.common.response.Paging.of(page, size, 100)), InstrumentView::of);
+        return PageResponse.of(repo.search(query, type, com.familywealth.auth.security.CurrentUser.get().householdId(), com.familywealth.common.response.Paging.of(page, size, 100)), InstrumentView::of);
     }
 
     @Transactional(readOnly = true)
@@ -35,6 +35,8 @@ public class InstrumentService {
         Instrument i = new Instrument();
         apply(i, req);
         assertUnique(i, null);
+        // Without a market identifier the instrument describes something only this family owns: keep it private.
+        if (!i.hasMarketIdentifier()) com.familywealth.auth.security.CurrentUser.find().ifPresent(p -> i.setHouseholdId(p.householdId()));
         repo.save(i);
         audit.record("INSTRUMENT", i.getId(), "CREATE", null, req, null);
         return InstrumentView.of(i);
@@ -43,6 +45,11 @@ public class InstrumentService {
     @Transactional
     public InstrumentView update(Long id, InstrumentRequest req) {
         Instrument i = load(id);
+        var me = com.familywealth.auth.security.CurrentUser.get();
+        // Shared instruments are the platform administrator's; a family administrator may edit their own private ones.
+        if (!me.isPlatformAdmin() && !(me.isAdmin() && me.householdId().equals(i.getHouseholdId()))) {
+            throw new com.familywealth.common.exception.ForbiddenException("Only the person who runs the app can change shared instruments");
+        }
         if (i.getAssetType() != req.assetType()) {
             throw new BusinessRuleException("ASSET_TYPE_IMMUTABLE", "Asset type cannot be changed once an instrument exists");
         }
@@ -53,8 +60,11 @@ public class InstrumentService {
         return InstrumentView.of(i);
     }
 
+    /** Another family's private instrument is "not found". System code (no signed-in user) sees everything. */
     public Instrument load(Long id) {
-        return repo.findById(id).orElseThrow(() -> new NotFoundException("Instrument", id));
+        var me = com.familywealth.auth.security.CurrentUser.find();
+        return (me.isPresent() ? repo.findVisible(id, me.get().householdId()) : repo.findById(id))
+                .orElseThrow(() -> new NotFoundException("Instrument", id));
     }
 
     private void assertUnique(Instrument i, Long selfId) {

@@ -26,15 +26,21 @@ import AddIcon from '@mui/icons-material/Add';
 import DarkModeIcon from '@mui/icons-material/DarkModeOutlined';
 import LightModeIcon from '@mui/icons-material/LightModeOutlined';
 import AccountCircle from '@mui/icons-material/AccountCircleOutlined';
+import HomeIcon from '@mui/icons-material/HomeOutlined';
+import SavingsIcon from '@mui/icons-material/SavingsOutlined';
+import FamiliesIcon from '@mui/icons-material/Diversity3Outlined';
+import HealthIcon from '@mui/icons-material/MonitorHeartOutlined';
+import LightbulbIcon from '@mui/icons-material/LightbulbOutlined';
 import { ReactNode, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useColorMode } from '../App';
 import { NotificationBell } from './NotificationBell';
+import { SessionGuard } from './SessionGuard';
 
 const DRAWER = 248;
 
-interface NavItem { label: string; to: string; icon: ReactNode; phase?: number; admin?: boolean }
+interface NavItem { label: string; to: string; icon: ReactNode; phase?: number }
 
 // Items with a phase number are not built yet; they are shown disabled so nobody mistakes them for working features.
 const NAV: NavItem[] = [
@@ -48,20 +54,29 @@ const NAV: NavItem[] = [
   { label: 'Import', to: '/imports', icon: <UploadIcon /> },
   { label: 'Instruments', to: '/instruments', icon: <CategoryIcon /> },
   { label: 'SIP Manager', to: '/sips', icon: <EventRepeatIcon /> },
+  { label: 'Lumpsum Check', to: '/lumpsum', icon: <SavingsIcon /> },
   { label: 'Dividends', to: '/dividends', icon: <PaymentsIcon /> },
   { label: 'Watchlist', to: '/watchlist', icon: <VisibilityIcon /> },
   { label: 'Analytics', to: '/analytics', icon: <InsightsIcon /> },
+  { label: 'Insights', to: '/insights', icon: <LightbulbIcon /> },
   { label: 'Net Worth', to: '/net-worth', icon: <AccountBalanceIcon /> },
   { label: 'Reports', to: '/reports', icon: <DescriptionIcon /> },
   { label: 'Documents', to: '/documents', icon: <FolderIcon /> },
   { label: 'Notifications', to: '/notifications', icon: <NotificationsIcon /> },
   { label: 'Settings', to: '/settings', icon: <SettingsIcon /> },
 ];
-const ADMIN_NAV: NavItem[] = [
-  { label: 'Users & Access', to: '/admin/users', icon: <AdminIcon />, admin: true },
-  { label: 'Market Data', to: '/admin/market-data', icon: <MarketIcon />, admin: true },
-  { label: 'Manual Prices', to: '/admin/prices', icon: <PriceIcon />, admin: true },
-  { label: 'Reconciliation', to: '/admin/reconciliation', icon: <RuleIcon />, admin: true },
+/** Running one family: its people, access and checks. */
+const FAMILY_ADMIN_NAV: NavItem[] = [
+  { label: 'Users & Access', to: '/admin/users', icon: <AdminIcon /> },
+  { label: 'Reconciliation', to: '/admin/reconciliation', icon: <RuleIcon /> },
+  { label: 'Manual Prices', to: '/admin/prices', icon: <PriceIcon /> },
+];
+/** Running the installation for every family: shared prices, invites and health. No family's finances. */
+const PLATFORM_NAV: NavItem[] = [
+  { label: 'Families & Invites', to: '/platform/families', icon: <FamiliesIcon /> },
+  { label: 'Market Data', to: '/admin/market-data', icon: <MarketIcon /> },
+  { label: 'Manual Prices', to: '/admin/prices', icon: <PriceIcon /> },
+  { label: 'Server Health', to: '/platform/health', icon: <HealthIcon /> },
 ];
 
 export function Layout() {
@@ -70,7 +85,7 @@ export function Layout() {
   const compact = useMediaQuery(theme.breakpoints.down('sm'));
   const [open, setOpen] = useState(false);
   const [menu, setMenu] = useState<HTMLElement | null>(null);
-  const { user, isAdmin, canWrite, logout } = useAuth();
+  const { user, isAdmin, isPlatformAdmin, canWrite, household, logout } = useAuth();
   const { mode, toggle } = useColorMode();
   const location = useLocation();
   const navigate = useNavigate();
@@ -93,7 +108,8 @@ export function Layout() {
         <Typography variant="h6" color="primary" sx={{ fontWeight: 800 }}>Family Wealth</Typography>
       </Toolbar>
       <List dense>{NAV.map(renderItem)}</List>
-      {isAdmin && (<><Divider sx={{ mx: 2 }} /><List dense subheader={<Typography variant="overline" sx={{ px: 3 }}>Admin</Typography>}>{ADMIN_NAV.map(renderItem)}</List></>)}
+      {isAdmin && (<><Divider sx={{ mx: 2 }} /><List dense subheader={<Typography variant="overline" sx={{ px: 3 }}>Family admin</Typography>}>{FAMILY_ADMIN_NAV.filter((i) => !isPlatformAdmin || i.to !== '/admin/prices').map(renderItem)}</List></>)}
+      {isPlatformAdmin && (<><Divider sx={{ mx: 2 }} /><List dense subheader={<Typography variant="overline" sx={{ px: 3 }}>Platform</Typography>}>{PLATFORM_NAV.map(renderItem)}</List></>)}
     </Box>
   );
 
@@ -102,6 +118,11 @@ export function Layout() {
       <AppBar position="fixed" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider', zIndex: (t) => t.zIndex.drawer + 1 }}>
         <Toolbar sx={{ gap: 1 }}>
           {!desktop && <IconButton edge="start" aria-label="Open navigation" onClick={() => setOpen(true)}><MenuIcon /></IconButton>}
+          {household && (
+            <Tooltip title="Your family space: only its members' data is shown here">
+              <Chip icon={<HomeIcon />} label={household.name} variant="outlined" sx={{ maxWidth: { xs: 140, sm: 260 } }} />
+            </Tooltip>
+          )}
           <Box sx={{ flexGrow: 1 }} />
           {canWrite && (
             desktop || !compact
@@ -117,7 +138,7 @@ export function Layout() {
           </Tooltip>
           <IconButton aria-label="Account menu" onClick={(e) => setMenu(e.currentTarget)}><AccountCircle /></IconButton>
           <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
-            <MenuItem disabled>{user?.fullName} · {user?.roles.join(', ').toLowerCase().replace('_', ' ')}</MenuItem>
+            <MenuItem disabled>{user?.fullName} · {user?.roles.map((r) => r.toLowerCase().replace(/_/g, ' ')).join(', ')}</MenuItem>
             <MenuItem onClick={() => { setMenu(null); navigate('/settings'); }}>Settings</MenuItem>
             <MenuItem onClick={async () => { setMenu(null); await logout(); navigate('/login'); }}>Log out</MenuItem>
           </Menu>
@@ -130,6 +151,7 @@ export function Layout() {
       <Box component="main" sx={{ flexGrow: 1, p: { xs: 2, md: 4 }, width: { md: `calc(100% - ${DRAWER}px)` }, minWidth: 0 }}>
         <Toolbar />
         <Outlet />
+        <SessionGuard />
       </Box>
     </Box>
   );

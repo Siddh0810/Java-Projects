@@ -68,12 +68,13 @@ class MarketDataIntegrationTest {
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     static String token;
     static long member, account, fund, stock;
 
     @Test @Order(1)
     void setUpHoldings() throws Exception {
-        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin"), 201);
+        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin", "acceptTerms", true), 201);
         token = call(post("/api/v1/auth/login"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123"), 200).get("accessToken").asText();
         member = call(post("/api/v1/family-members"), token, Map.of("fullName", "Self", "relationship", "SELF"), 201).get("id").asLong();
         account = call(post("/api/v1/accounts"), token, Map.of("name", "Main", "accountType", "DEMAT",
@@ -121,6 +122,16 @@ class MarketDataIntegrationTest {
         assertThat(prices.get("messages").toString()).contains("could not be reached");
         assertThat(call(get("/api/v1/portfolio/summary"), token, null, 200).get("marketValueBase").decimalValue()).isEqualByComparingTo("5812");
         assertThat(call(get("/api/v1/market-data/runs"), token, null, 200).size()).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test @Order(5)
+    void aSecondRefreshWhileOneIsRunningIsRefusedPolitely() throws Exception {
+        jdbc.update("insert into market_data_runs (run_type, trigger_type, status, heartbeat_at) values ('PRICES', 'SCHEDULED', 'RUNNING', now())");
+        try {
+            assertThat(call(post("/api/v1/market-data/refresh"), token, null, 409).get("code").asText()).isEqualTo("REFRESH_IN_PROGRESS");
+        } finally {
+            jdbc.update("update market_data_runs set status = 'ABANDONED' where status = 'RUNNING'");
+        }
     }
 
     private JsonNode call(MockHttpServletRequestBuilder b, String tok, Object body, int expected) throws Exception {

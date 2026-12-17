@@ -14,8 +14,9 @@ public enum NotificationType {
     NAV_UPDATE("Mutual fund NAVs updated", "New NAVs arrived for funds you hold (once a day).", false, false, null, null, false),
     UPCOMING_SIP("Upcoming SIP instalment", "A SIP instalment is due within this many days.", true, false, new BigDecimal("3"), "days", false),
     MISSING_MARKET_DATA("Holdings without a current price", "Some holdings have no price or only an old one, so totals leave them out.", true, false, null, null, false),
-    PROVIDER_FAILURE("Market data refresh problems", "A price refresh failed or partly failed (administrators).", true, false, null, null, true),
-    IMPORT_COMPLETED("Import finished", "An import you confirmed has been posted to the ledger.", true, false, null, null, false);
+    PROVIDER_FAILURE("Market data refresh problems", "A price refresh failed or partly failed (platform administrators).", true, false, null, null, true),
+    IMPORT_COMPLETED("Import finished", "An import you confirmed has been posted to the ledger.", true, false, null, null, false),
+    TOPUP_SIGNAL("Lumpsum top-up signals", "An index fund you follow fell more than your Lumpsum Check rule by midday.", true, false, null, null, false);
 
     public final String label;
     public final String description;

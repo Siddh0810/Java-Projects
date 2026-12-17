@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableCell,
+import { Alert, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, Table, TableBody, TableCell,
   TableContainer, TableHead, TablePagination, TableRow, TextField } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -36,7 +36,10 @@ export const instrumentSchema = z.object({
 type Form = z.infer<typeof instrumentSchema>;
 
 export default function InstrumentsPage() {
-  const { isAdmin, canWrite } = useAuth();
+  // Shared instruments are edited by the platform administrator; a family administrator edits their family's private ones.
+  const { isPlatformAdmin, isAdmin: isFamilyAdmin, canWrite } = useAuth();
+  const canEdit = (i: Instrument) => isPlatformAdmin || (isFamilyAdmin && !!i.privateToFamily);
+  const isAdmin = isPlatformAdmin || isFamilyAdmin;
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
   const [page, setPage] = useState(0);
@@ -62,13 +65,14 @@ export default function InstrumentsPage() {
               <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Type</TableCell><TableCell>Symbol / Code</TableCell><TableCell>Exchange</TableCell><TableCell>Category / Sector</TableCell><TableCell>Currency</TableCell>{isAdmin && <TableCell />}</TableRow></TableHead>
               <TableBody>{list.data.content.map((i) => (
                 <TableRow key={i.id} hover>
-                  <TableCell>{i.name}{i.amc && <div style={{ opacity: 0.7, fontSize: 12 }}>{i.amc}</div>}</TableCell>
+                  <TableCell>{i.name}{i.privateToFamily && <Chip size="small" variant="outlined" label="Private" sx={{ ml: 1 }} title="Only your family sees this instrument" />}
+                    {i.amc && <div style={{ opacity: 0.7, fontSize: 12 }}>{i.amc}</div>}</TableCell>
                   <TableCell>{humanize(i.assetType)}</TableCell>
                   <TableCell>{i.symbol ?? i.schemeCode ?? i.isin ?? '—'}</TableCell>
                   <TableCell>{i.exchange ?? '—'}</TableCell>
                   <TableCell>{i.fundCategory ? humanize(i.fundCategory) : i.sector ?? '—'}</TableCell>
                   <TableCell>{i.currency}</TableCell>
-                  {isAdmin && <TableCell align="right"><Button size="small" onClick={() => setEditing(i)}>Edit</Button></TableCell>}
+                  {isAdmin && <TableCell align="right">{canEdit(i) && <Button size="small" onClick={() => setEditing(i)}>Edit</Button>}</TableCell>}
                 </TableRow>))}
               </TableBody>
             </Table></TableContainer>
@@ -112,6 +116,10 @@ export function InstrumentDialog({ instrument, onClose, onSaved }: { instrument:
       <DialogTitle>{instrument ? 'Edit instrument' : 'Add instrument'}</DialogTitle>
       <DialogContent>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+        {!instrument && <Alert severity="info" sx={{ mb: 2 }}>
+          Listed securities and funds (with an exchange symbol, scheme code or ISIN) are shared by every family on this app.
+          Anything without one, such as unlisted shares, stays private to your family.
+        </Alert>}
         <Stack spacing={2} sx={{ mt: 1 }}>
           <Controller name="assetType" control={control} render={({ field }) => (
             <TextField select label="Asset type" {...field} disabled={!!instrument}>{ASSET_TYPES.map((t) => <MenuItem key={t} value={t}>{humanize(t)}</MenuItem>)}</TextField>)} />

@@ -13,6 +13,9 @@ public class User extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "household_id", nullable = false)
+    private Long householdId;
     @Column(nullable = false)
     private String email;
     @Column(name = "password_hash", nullable = false)
@@ -55,4 +58,6 @@ public class User extends Auditable {
     public Set<Role> getRoles() { return roles; }
     public void setRoles(Set<Role> roles) { this.roles = roles; }
     public boolean hasRole(Role r) { return roles.contains(r); }
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
 }

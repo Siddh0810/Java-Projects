@@ -26,7 +26,7 @@ public class AuditController {
                                            @RequestParam(required = false) String entityId,
                                            @RequestParam(defaultValue = "0") int page,
                                            @RequestParam(defaultValue = "50") int size) {
-        return PageResponse.of(repo.search(entityType, entityId, com.familywealth.common.response.Paging.of(page, size, 200)),
+        return PageResponse.of(repo.search(com.familywealth.auth.security.CurrentUser.get().householdId(), entityType, entityId, com.familywealth.common.response.Paging.of(page, size, 200)),
                 a -> new AuditLogView(a.getId(), a.getEntityType(), a.getEntityId(), a.getAction(), a.getBeforeState(),
                         a.getAfterState(), a.getReason(), a.getUserId(), a.getCreatedAt()));
     }

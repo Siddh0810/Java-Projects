@@ -24,14 +24,18 @@ public class AuditService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(String entityType, Object entityId, String action, Object before, Object after, String reason) {
-        repo.save(new AuditLog(entityType, String.valueOf(entityId), action, json(before), json(after), reason,
-                CurrentUser.idOrNull(), clientIp()));
+        AuditLog log = new AuditLog(entityType, String.valueOf(entityId), action, json(before), json(after), reason,
+                CurrentUser.idOrNull(), clientIp());
+        log.setHouseholdId(CurrentUser.find().map(p -> p.householdId()).orElse(null));
+        repo.save(log);
     }
 
-    /** For events outside a business transaction (e.g. login). */
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void recordStandalone(String entityType, Object entityId, String action, Object after, Long userId) {
-        repo.save(new AuditLog(entityType, String.valueOf(entityId), action, null, json(after), null, userId, clientIp()));
+    /** An entry for a household's audit log written by system code (no signed-in user), e.g. a household created by sign-up. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordFor(Long householdId, Long userId, String entityType, Object entityId, String action, Object after) {
+        AuditLog log = new AuditLog(entityType, String.valueOf(entityId), action, null, json(after), null, userId, clientIp());
+        log.setHouseholdId(householdId);
+        repo.save(log);
     }
 
     private String json(Object o) {

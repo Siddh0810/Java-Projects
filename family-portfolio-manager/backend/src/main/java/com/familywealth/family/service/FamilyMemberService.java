@@ -44,8 +44,9 @@ public class FamilyMemberService {
 
     @Transactional(readOnly = true)
     public FamilyMemberView get(Long id) {
+        FamilyMember m = load(id);          // another household's member is "not found"
         access.assertCanView(id);
-        return view(load(id), access.editableMemberIds());
+        return view(m, access.editableMemberIds());
     }
 
     @Transactional
@@ -53,6 +54,7 @@ public class FamilyMemberService {
         access.assertAdmin();
         FamilyMember m = new FamilyMember();
         apply(m, req);
+        m.setHouseholdId(access.householdId());
         repo.save(m);
         audit.record("FAMILY_MEMBER", m.getId(), "CREATE", null, req, null);
         return view(m, access.editableMemberIds());
@@ -92,7 +94,7 @@ public class FamilyMemberService {
     public List<FamilyGroupView> listGroups() {
         Set<Long> visible = access.visibleMemberIds();
         // A group is shown only if the caller can see every member in it.
-        return groups.findAll().stream().filter(g -> visible.containsAll(g.getMemberIds()))
+        return groups.findByHouseholdIdOrderByNameAsc(access.householdId()).stream().filter(g -> visible.containsAll(g.getMemberIds()))
                 .map(g -> new FamilyGroupView(g.getId(), g.getName(), g.getDescription(), g.getMemberIds())).toList();
     }
 
@@ -100,7 +102,8 @@ public class FamilyMemberService {
     public FamilyGroupView saveGroup(Long id, FamilyGroupRequest req) {
         access.assertAdmin();
         for (Long memberId : req.memberIds()) load(memberId);
-        FamilyGroup g = id == null ? new FamilyGroup() : groups.findById(id).orElseThrow(() -> new NotFoundException("Family group", id));
+        FamilyGroup g = id == null ? new FamilyGroup() : ownGroup(id);
+        if (id == null) g.setHouseholdId(access.householdId());
         g.setName(req.name().trim());
         g.setDescription(req.description());
         g.setMemberIds(new HashSet<>(req.memberIds()));
@@ -113,19 +116,30 @@ public class FamilyMemberService {
     @Transactional
     public void deleteGroup(Long id) {
         access.assertAdmin();
-        groups.findById(id).orElseThrow(() -> new NotFoundException("Family group", id));
+        ownGroup(id);
         groups.deleteById(id);
         audit.record("FAMILY_GROUP", id, "DELETE", null, null, null);
     }
 
     @Transactional(readOnly = true)
     public Set<Long> groupMemberIds(Long groupId) {
-        FamilyGroup g = groups.findById(groupId).orElseThrow(() -> new NotFoundException("Family group", groupId));
-        return access.resolveScope(g.getMemberIds());
+        return access.resolveScope(ownGroup(groupId).getMemberIds());
     }
 
+    /** A group of the caller's household; another household's group is "not found". */
+    private FamilyGroup ownGroup(Long id) {
+        return groups.findById(id).filter(g -> g.getHouseholdId().equals(access.householdId()))
+                .orElseThrow(() -> new NotFoundException("Family group", id));
+    }
+
+    /**
+     * A member of the signed-in user's household (another household's member is "not found"). Without a signed-in
+     * user (system work) any live member is returned.
+     */
     public FamilyMember load(Long id) {
-        return repo.findById(id).filter(m -> !m.isDeleted()).orElseThrow(() -> new NotFoundException("Family member", id));
+        Long household = CurrentUser.find().map(com.familywealth.auth.security.AppPrincipal::householdId).orElse(null);
+        return repo.findById(id).filter(m -> !m.isDeleted()).filter(m -> household == null || household.equals(m.getHouseholdId()))
+                .orElseThrow(() -> new NotFoundException("Family member", id));
     }
 
     private static void apply(FamilyMember m, FamilyMemberRequest r) {

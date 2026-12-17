@@ -19,6 +19,6 @@ public class ReadinessController {
 
     @Operation(summary = "What is set up, what is missing, and what is risky for a real deployment")
     @GetMapping
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public ReadinessService.Report check() { return readiness.check(); }
 }

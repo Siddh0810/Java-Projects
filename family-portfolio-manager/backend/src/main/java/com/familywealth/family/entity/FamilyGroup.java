@@ -13,6 +13,9 @@ public class FamilyGroup extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "household_id", nullable = false)
+    private Long householdId;
     @Column(nullable = false)
     private String name;
     private String description;
@@ -32,4 +35,6 @@ public class FamilyGroup extends Auditable {
     public void setCreatedBy(Long createdBy) { this.createdBy = createdBy; }
     public Set<Long> getMemberIds() { return memberIds; }
     public void setMemberIds(Set<Long> memberIds) { this.memberIds = memberIds; }
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
 }

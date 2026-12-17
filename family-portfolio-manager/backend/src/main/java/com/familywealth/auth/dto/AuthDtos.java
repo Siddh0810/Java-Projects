@@ -18,11 +18,24 @@ public final class AuthDtos {
     public record RegisterRequest(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Pattern(regexp = PASSWORD_RULE, message = PASSWORD_MESSAGE) String password,
-            @NotBlank @Size(max = 150) String fullName) {}
+            @NotBlank @Size(max = 150) String fullName,
+            /** Name of the new family space (e.g. "Shah family"); defaults to "My Family". */
+            @Size(max = 100) String householdName,
+            /** The token from an invite link, needed unless sign-up is open. */
+            @Size(max = 200) String inviteToken,
+            /** The person accepted the terms and privacy notice. */
+            Boolean acceptTerms) {
+        public RegisterRequest { email = email == null ? null : email.strip(); }
+    }
 
-    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {}
+    /** Phone keyboards often add a space after an e-mail address; it is removed before validation. */
+    public record LoginRequest(@NotBlank @Email String email, @NotBlank String password) {
+        public LoginRequest { email = email == null ? null : email.strip(); }
+    }
 
-    public record ForgotPasswordRequest(@NotBlank @Email String email) {}
+    public record ForgotPasswordRequest(@NotBlank @Email String email) {
+        public ForgotPasswordRequest { email = email == null ? null : email.strip(); }
+    }
 
     public record ResetPasswordRequest(
             @NotBlank String token,
@@ -37,9 +50,11 @@ public final class AuthDtos {
     public record UserView(Long id, String email, String fullName, Set<Role> roles, Long linkedMemberId, boolean enabled) {}
 
     /** The refresh token is never returned in the body; it is set as an HttpOnly cookie. */
-    public record TokenResponse(String accessToken, String tokenType, long expiresIn, UserView user) {}
+    public record TokenResponse(String accessToken, String tokenType, long expiresIn, UserView user,
+                                /** Seconds without activity before the app signs the user out. */ long sessionIdleSeconds,
+                                /** When this sign-in ends however active the user is. */ java.time.Instant sessionExpiresAt) {}
 
-    public record RegistrationStatus(boolean registrationOpen, boolean bootstrapRequired) {}
+    public record RegistrationStatus(boolean registrationOpen, boolean bootstrapRequired, boolean inviteRequired) {}
 
     public record MessageResponse(String message) {}
 }

@@ -69,7 +69,7 @@ export default function AnalyticsPage() {
     <>
       <PageHeader title="Analytics" subtitle={`Returns on your money from the ledger${d.since ? ` since ${formatDate(d.since)}` : ''}, valued ${formatDate(d.asOf)}`}
                   actions={members.data && <MemberScope members={members.data} value={scope} onChange={setScope} />} />
-      {d.unpricedHoldings > 0 && <Alert severity="warning" sx={{ mb: 2 }}>{d.unpricedHoldings} holding(s) have no price, so today's value and the XIRR cannot be computed. See Admin → Market Data.</Alert>}
+      {d.unpricedHoldings > 0 && <Alert severity="warning" sx={{ mb: 2 }}>{d.unpricedHoldings} holding(s) have no price, so today's value and the XIRR cannot be computed. The person who runs the app can see why under Platform → Market Data; a family administrator can price a security only your family holds under Family admin → Manual Prices.</Alert>}
 
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid item xs={6} md={3}><Stat label="Your return (XIRR)" hint="Annual, money-weighted"><Rate value={d.xirr} reason={d.reason} strong /></Stat></Grid>

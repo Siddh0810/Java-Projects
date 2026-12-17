@@ -17,6 +17,7 @@ export default function UsersPage() {
   const users = useApi(() => api.get<UserView[]>('/admin/users').then((r) => r.data), []);
   const members = useApi(() => api.get<FamilyMember[]>('/family-members').then((r) => r.data), []);
   const [editing, setEditing] = useState<UserView | 'new' | null>(null);
+  const { isPlatformAdmin } = useAuth();
   const memberName = (id?: number) => members.data?.find((m) => m.id === id)?.fullName;
 
   return (
@@ -24,7 +25,8 @@ export default function UsersPage() {
       <PageHeader title="Users & Access" subtitle="Roles and family-member-level permissions"
                   actions={<Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditing('new')}>Create user</Button>} />
       <Alert severity="info" sx={{ mb: 2 }}>
-        Admins see and edit everything. Family members and read-only users see only the members granted below (plus their own linked profile).
+        Admins see and edit everything in this family. Family members and read-only users see only the members granted below (plus their own linked profile).
+        Other families using this app never see your family's data.
         Only users with edit permission on a member can record that member's transactions.
       </Alert>
       <Card>
@@ -37,7 +39,11 @@ export default function UsersPage() {
                 <TableCell>{u.roles.map((r) => <Chip key={r} size="small" sx={{ mr: 0.5 }} label={humanize(r)} />)}</TableCell>
                 <TableCell>{memberName(u.linkedMemberId) ?? '—'}</TableCell>
                 <TableCell>{u.enabled ? <Chip size="small" color="success" variant="outlined" label="Active" /> : <Chip size="small" label="Disabled" />}</TableCell>
-                <TableCell align="right"><Button size="small" onClick={() => setEditing(u)}>Manage</Button></TableCell>
+                <TableCell align="right">
+                  {u.roles.includes('PLATFORM_ADMIN') && !isPlatformAdmin
+                    ? <Typography variant="body2" color="text.secondary">Runs the app</Typography>
+                    : <Button size="small" onClick={() => setEditing(u)}>Manage</Button>}
+                </TableCell>
               </TableRow>))}
             </TableBody>
           </Table></TableContainer>
@@ -103,7 +109,8 @@ function UserDialog({ user, members, onClose, onSaved }: { user: UserView | null
             <TextField label="Temporary password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                        helperText="Share it securely; ask the user to change it after first login" />
           </>)}
-          <TextField select label="Role" value={roles[0]} onChange={(e) => setRoles([e.target.value as Role])}
+          <TextField select label="Role" value={roles.find((r) => r !== 'PLATFORM_ADMIN') ?? 'FAMILY_MEMBER'}
+                     onChange={(e) => setRoles([e.target.value as Role, ...(roles.includes('PLATFORM_ADMIN') ? ['PLATFORM_ADMIN' as Role] : [])])}
                      disabled={user?.id === me?.id} helperText={user?.id === me?.id ? 'You cannot change your own role' : undefined}>
             {ROLES.map((r) => <MenuItem key={r} value={r}>{humanize(r)}</MenuItem>)}
           </TextField>

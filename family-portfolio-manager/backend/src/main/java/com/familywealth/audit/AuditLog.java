@@ -12,6 +12,9 @@ public class AuditLog {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "household_id")
+    private Long householdId;
     @Column(name = "entity_type", nullable = false)
     private String entityType;
     @Column(name = "entity_id", nullable = false)
@@ -55,4 +58,6 @@ public class AuditLog {
     public String getReason() { return reason; }
     public Long getUserId() { return userId; }
     public Instant getCreatedAt() { return createdAt; }
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
 }

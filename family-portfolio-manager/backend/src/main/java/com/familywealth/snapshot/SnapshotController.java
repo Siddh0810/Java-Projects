@@ -48,7 +48,7 @@ public class SnapshotController {
 
     @Operation(summary = "Recompute stored daily values from a date (default: from each member's first transaction)")
     @PostMapping("/admin/snapshots/rebuild")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public SnapshotService.RebuildResult rebuild(@RequestBody(required = false) RebuildRequest req) {
         invalidator.everyone(req != null && req.from() != null ? req.from() : LocalDate.of(1990, 1, 1));
         return snapshots.processDirty();

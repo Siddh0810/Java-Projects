@@ -3,10 +3,11 @@ spring:
     password: ${DB_PASSWORD:familywealth}
 app:
   security:
-    # Dev-only fallback secret. Never use outside local development.
-    jwt-secret: ${JWT_SECRET:ZGV2LW9ubHktc2VjcmV0LWNoYW5nZS1tZS1mYW1pbHktd2VhbHRoLW1hbmFnZXItMjU2Yml0cw==}
+    # No fallback secret here: without JWT_SECRET the dev profile signs with a random key made at start-up
+    # (sign-ins end on restart). A secret written in the repository could be used to forge logins.
+    jwt-secret: ${JWT_SECRET:}
     refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:false}
-    registration-mode: ${REGISTRATION_MODE:OPEN}
+    registration-mode: ${REGISTRATION_MODE:INVITE_ONLY}
 logging:
   level:
     com.familywealth: DEBUG

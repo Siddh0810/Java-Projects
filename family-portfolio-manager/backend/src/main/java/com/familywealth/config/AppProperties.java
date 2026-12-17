@@ -42,9 +42,17 @@ public record AppProperties(
             RegistrationMode registrationMode,
             int authRateLimitPerMinute,
             /** Requests per minute per client to the whole API (default 600). */
-            Integer apiRateLimitPerMinute) {}
+            Integer apiRateLimitPerMinute,
+            /** Signed out after this long without activity (default 30 minutes). */
+            Duration sessionIdleTimeout,
+            /** Password needed again after this long, however active (default 7 days). */
+            Duration sessionMaxAge) {
+        public Duration idleTimeout() { return sessionIdleTimeout == null ? Duration.ofMinutes(30) : sessionIdleTimeout; }
+        public Duration maxAge() { return sessionMaxAge == null ? Duration.ofDays(7) : sessionMaxAge; }
+    }
 
-    public enum RegistrationMode { OPEN, FIRST_USER_ONLY }
+    /** INVITE_ONLY: new families join with an invite link. OPEN: anyone can create a family space. FIRST_USER_ONLY is the old name of INVITE_ONLY. */
+    public enum RegistrationMode { OPEN, INVITE_ONLY, FIRST_USER_ONLY }
 
     public record Mail(String from) {}
 

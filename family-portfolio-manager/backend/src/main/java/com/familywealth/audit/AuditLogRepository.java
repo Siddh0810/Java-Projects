@@ -8,8 +8,9 @@ import org.springframework.data.jpa.repository.Query;
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @Query("""
             select a from AuditLog a
-            where (:entityType is null or a.entityType = :entityType)
+            where a.householdId = :householdId
+              and (:entityType is null or a.entityType = :entityType)
               and (:entityId is null or a.entityId = :entityId)
             order by a.createdAt desc, a.id desc""")
-    Page<AuditLog> search(String entityType, String entityId, Pageable pageable);
+    Page<AuditLog> search(Long householdId, String entityType, String entityId, Pageable pageable);
 }

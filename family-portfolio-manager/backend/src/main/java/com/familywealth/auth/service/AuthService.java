@@ -38,11 +38,14 @@ public class AuthService {
     private final MailGateway mail;
     private final AuditService audit;
     private final Environment env;
+    private final com.familywealth.household.HouseholdService households;
+    private final com.familywealth.household.PlatformSettings platformSettings;
     private final String dummyHash;
 
     public AuthService(UserRepository users, RefreshTokenRepository refreshTokens, PasswordResetTokenRepository resetTokens,
                        LoginHistoryRepository loginHistory, PasswordEncoder encoder, JwtService jwt, AppProperties props,
-                       MailGateway mail, AuditService audit, Environment env) {
+                       MailGateway mail, AuditService audit, Environment env,
+                       com.familywealth.household.HouseholdService households, com.familywealth.household.PlatformSettings platformSettings) {
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.resetTokens = resetTokens;
@@ -53,6 +56,8 @@ public class AuthService {
         this.mail = mail;
         this.audit = audit;
         this.env = env;
+        this.households = households;
+        this.platformSettings = platformSettings;
         this.dummyHash = encoder.encode("timing-equalisation-dummy");
     }
 
@@ -61,29 +66,45 @@ public class AuthService {
 
     public RegistrationStatus registrationStatus() {
         boolean bootstrap = users.count() == 0;
-        boolean open = bootstrap || props.security().registrationMode() == AppProperties.RegistrationMode.OPEN;
-        return new RegistrationStatus(open, bootstrap);
+        boolean open = bootstrap || platformSettings.signupMode() == AppProperties.RegistrationMode.OPEN;
+        return new RegistrationStatus(open, bootstrap, !open);
     }
+
+    public com.familywealth.household.HouseholdDtos.InviteCheck inviteCheck(String token) { return households.check(token); }
 
     @Transactional
     public UserView register(RegisterRequest req) {
+        households.serializeSignups();
         boolean firstUser = users.count() == 0;
-        if (!firstUser && props.security().registrationMode() != AppProperties.RegistrationMode.OPEN) {
+        // An invite works whatever the sign-up setting; without one, only the very first account or open sign-up.
+        var invite = households.lockUsableInvite(req.inviteToken());
+        if (req.inviteToken() != null && !req.inviteToken().isBlank() && invite.isEmpty()) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "INVITE_INVALID", "This invite link is not valid any more (used, expired or withdrawn). Ask for a new one.");
+        }
+        if (!firstUser && invite.isEmpty() && platformSettings.signupMode() != AppProperties.RegistrationMode.OPEN) {
             throw new ApiException(HttpStatus.FORBIDDEN, "REGISTRATION_CLOSED",
-                    "Self-registration is disabled. Ask the family administrator to create your account.");
+                    "Sign-up needs an invite link. If you belong to a family already using the app, ask its administrator to add you.");
+        }
+        if (!Boolean.TRUE.equals(req.acceptTerms())) {
+            throw new BusinessRuleException("TERMS_REQUIRED", "Please accept the terms and privacy notice to create your family space");
         }
         if (users.existsByEmailIgnoreCase(req.email())) {
             throw new ConflictException("EMAIL_IN_USE", "An account with this email already exists");
         }
+        // Every sign-up creates a new, private family space with this person as its administrator.
+        var household = households.create(req.householdName(), Instant.now());
+        invite.ifPresent(i -> i.use(household.getId()));
         User u = new User();
         u.setEmail(req.email().trim().toLowerCase());
         u.setFullName(req.fullName().trim());
         u.setPasswordHash(encoder.encode(req.password()));
-        // The first account bootstraps the household as ADMIN. Later self-registered users have no
-        // data access until an admin grants per-member permissions.
-        u.setRoles(firstUser ? EnumSet.of(Role.ADMIN) : EnumSet.of(Role.FAMILY_MEMBER));
+        // The first account ever also runs the installation (prices, invites, health) as PLATFORM_ADMIN.
+        u.setRoles(firstUser ? EnumSet.of(Role.ADMIN, Role.PLATFORM_ADMIN) : EnumSet.of(Role.ADMIN));
+        u.setHouseholdId(household.getId());
         users.save(u);
-        audit.record("USER", u.getId(), "REGISTER", null, view(u), firstUser ? "bootstrap admin" : null);
+        audit.recordFor(household.getId(), u.getId(), "USER", u.getId(), "REGISTER", view(u));
+        audit.recordFor(household.getId(), u.getId(), "HOUSEHOLD", household.getId(), "CREATE",
+                java.util.Map.of("name", household.getName(), "via", firstUser ? "first account" : invite.isPresent() ? "invite" : "open sign-up"));
         return view(u);
     }
 
@@ -116,7 +137,7 @@ public class AuthService {
         u.setFailedLogins(0);
         u.setLockedUntil(null);
         loginHistory.save(new LoginHistory(u.getId(), u.getEmail(), true, null, ip, userAgent));
-        return issue(u, UUID.randomUUID(), ip, userAgent);
+        return issue(u, UUID.randomUUID(), Instant.now(), ip, userAgent);
     }
 
     /**
@@ -133,8 +154,19 @@ public class AuthService {
             throw invalidRefresh();
         }
         if (!token.isActive()) throw invalidRefresh();
+        Instant now = Instant.now();
+        // The whole sign-in has a maximum age: after it, the password is needed again however active the user was.
+        if (now.isAfter(token.getSessionStartedAt().plus(props.security().maxAge()))) {
+            token.revoke(null);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_EXPIRED", "Your sign-in has expired. Please sign in again.");
+        }
+        // An active app renews well within the idle limit; a renewal after it means nobody used the app meanwhile.
+        if (now.isAfter(token.getCreatedAt().plus(props.security().idleTimeout()))) {
+            token.revoke(null);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "SESSION_IDLE", "You were signed out after a period of inactivity. Please sign in again.");
+        }
         User u = users.findById(token.getUserId()).filter(User::isEnabled).orElseThrow(this::invalidRefresh);
-        IssuedTokens issued = issue(u, token.getFamilyId(), ip, userAgent);
+        IssuedTokens issued = issue(u, token.getFamilyId(), token.getSessionStartedAt(), ip, userAgent);
         token.revoke(TokenHasher.sha256(issued.refreshToken()));
         return issued;
     }
@@ -154,15 +186,34 @@ public class AuthService {
             resetTokens.save(new PasswordResetToken(u.getId(), TokenHasher.sha256(raw),
                     Instant.now().plus(props.security().passwordResetTtl())));
             String link = props.frontendUrl() + "/reset-password?token=" + raw;
-            boolean sent = mail.send(u.getEmail(), "Reset your Family Wealth Manager password",
-                    "A password reset was requested for your account.\n\nOpen this link within "
-                            + props.security().passwordResetTtl().toMinutes() + " minutes to choose a new password:\n" + link
-                            + "\n\nIf you did not request this, you can ignore this email.");
-            if (!sent && env.acceptsProfiles(Profiles.of("dev"))) {
-                log.warn("[DEV ONLY] SMTP not configured; password reset link for {}: {}", u.getEmail(), link);
+            String to = u.getEmail();
+            boolean dev = env.acceptsProfiles(Profiles.of("dev")) && !env.acceptsProfiles(Profiles.of("prod"));
+            // Sent in the background once the token is saved: a reply that waited for the mail server would take
+            // seconds longer for real accounts, which would tell an attacker which emails exist.
+            Runnable send = () -> {
+                boolean sent = mail.send(to, "Reset your Family Wealth Manager password",
+                        "A password reset was requested for your account.\n\nOpen this link within "
+                                + props.security().passwordResetTtl().toMinutes() + " minutes to choose a new password:\n" + link
+                                + "\n\nIf you did not request this, you can ignore this email.");
+                if (!sent && dev) log.warn("[DEV ONLY] SMTP not configured; password reset link for {}: {}", to, link);
+            };
+            if (org.springframework.transaction.support.TransactionSynchronizationManager.isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override public void afterCommit() { MAIL_SENDER.execute(send); }
+                        });
+            } else {
+                MAIL_SENDER.execute(send);
             }
         });
     }
+
+    /** One background thread for reset emails; a daemon so it never keeps the app from stopping. */
+    private static final java.util.concurrent.Executor MAIL_SENDER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "reset-mail");
+        t.setDaemon(true);
+        return t;
+    });
 
     @Transactional
     public void resetPassword(ResetPasswordRequest req) {
@@ -206,11 +257,14 @@ public class AuthService {
         refreshTokens.revokeAllForUser(u.getId());
     }
 
-    private IssuedTokens issue(User u, UUID family, String ip, String userAgent) {
+    private IssuedTokens issue(User u, UUID family, Instant sessionStartedAt, String ip, String userAgent) {
         String raw = TokenHasher.newToken();
-        refreshTokens.save(new RefreshToken(u.getId(), TokenHasher.sha256(raw), family,
-                Instant.now().plus(props.security().refreshTokenTtl()), userAgent, ip));
-        var resp = new TokenResponse(jwt.issueAccessToken(u), "Bearer", jwt.accessTokenTtlSeconds(), view(u));
+        Instant sessionEnds = sessionStartedAt.plus(props.security().maxAge());
+        Instant expires = Instant.now().plus(props.security().refreshTokenTtl());
+        if (expires.isAfter(sessionEnds)) expires = sessionEnds;
+        refreshTokens.save(new RefreshToken(u.getId(), TokenHasher.sha256(raw), family, expires, userAgent, ip, sessionStartedAt));
+        var resp = new TokenResponse(jwt.issueAccessToken(u), "Bearer", jwt.accessTokenTtlSeconds(), view(u),
+                props.security().idleTimeout().toSeconds(), sessionEnds);
         return new IssuedTokens(resp, raw);
     }
 

@@ -6,13 +6,17 @@ import type { ApiError, TokenResponse } from './types';
  * an HttpOnly cookie managed by the browser; on a 401 we transparently refresh once and retry.
  */
 let accessToken: string | null = null;
-let onSessionExpired: () => void = () => {};
+let accessTokenSetAt = 0;
+let onSessionExpired: (code?: string) => void = () => {};
 let refreshInFlight: Promise<TokenResponse> | null = null;
 
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE ?? '/api/v1', withCredentials: true });
 
-export function setAccessToken(token: string | null) { accessToken = token; }
-export function setSessionExpiredHandler(fn: () => void) { onSessionExpired = fn; }
+export function setAccessToken(token: string | null) { accessToken = token; accessTokenSetAt = token ? Date.now() : 0; }
+/** Milliseconds since the current access token was issued (0 when signed out). */
+export function accessTokenAgeMs() { return accessTokenSetAt ? Date.now() - accessTokenSetAt : 0; }
+/** Called when the server refuses to renew the session; `code` says why (e.g. SESSION_IDLE, SESSION_EXPIRED). */
+export function setSessionExpiredHandler(fn: (code?: string) => void) { onSessionExpired = fn; }
 
 export function refreshSession(): Promise<TokenResponse> {
   refreshInFlight ??= api.post<TokenResponse>('/auth/refresh').then((r) => { setAccessToken(r.data.accessToken); return r.data; })
@@ -33,9 +37,9 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     try {
       await refreshSession();
       return api(original);
-    } catch {
+    } catch (e) {
       setAccessToken(null);
-      onSessionExpired();
+      onSessionExpired((e as AxiosError<ApiError>)?.response?.data?.code);
     }
   }
   return Promise.reject(error);

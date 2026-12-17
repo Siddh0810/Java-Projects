@@ -269,7 +269,7 @@ function ChartDialog({ item, onClose }: { item: WatchItem; onClose: () => void }
       </DialogTitle>
       <DialogContent sx={{ height: 340 }}>
         {h.loading ? <Loading /> : data.length < 2 ? (
-          <EmptyState title="Not enough price history yet" hint="History builds up with each daily refresh. An admin can load past prices from Admin → Market Data (back-fill)." />
+          <EmptyState title="Not enough price history yet" hint="History builds up with each daily refresh. The person who runs the app can load past prices from Platform → Market Data (back-fill)." />
         ) : (
           <ResponsiveContainer>
             <LineChart data={data}>

@@ -61,7 +61,7 @@ public class ImportQueryService {
     public PageResponse<JobView> list(int page, int size) {
         var me = CurrentUser.get();
         PageRequest pr = com.familywealth.common.response.Paging.of(page, size, 100);
-        Page<ImportJob> p = me.isAdmin() ? jobs.findAllByOrderByIdDesc(pr) : jobs.findByCreatedByOrderByIdDesc(me.userId(), pr);
+        Page<ImportJob> p = me.isAdmin() ? jobs.findByHousehold(me.householdId(), pr) : jobs.findByCreatedByOrderByIdDesc(me.userId(), pr);
         return PageResponse.of(p, j -> view(j, false));
     }
 
@@ -132,10 +132,12 @@ public class ImportQueryService {
 
     public List<ReconciliationView> reconciliation(Long jobId) {
         staging.loadVisible(jobId);
-        Map<Long, String> memberNames = members.findByDeletedAtIsNullOrderByIdAsc().stream()
+        Map<Long, String> memberNames = members.findByHouseholdIdAndDeletedAtIsNullOrderByIdAsc(CurrentUser.get().householdId()).stream()
                 .collect(Collectors.toMap(m -> m.getId(), m -> m.getFullName()));
-        Map<Long, String> accountNames = accounts.findAll().stream().collect(Collectors.toMap(a -> a.getId(), a -> a.getName()));
         Set<Long> visible = access.visibleMemberIds();
+        Map<Long, String> accountNames = accounts.findAll().stream()
+                .filter(a -> a.getOwners().stream().anyMatch(o -> visible.contains(o.getFamilyMemberId())))
+                .collect(Collectors.toMap(a -> a.getId(), a -> a.getName()));
         return reconciliation.findByImportJobIdOrderByIdAsc(jobId).stream()
                 .filter(r -> r.getFamilyMemberId() == null || visible.contains(r.getFamilyMemberId()))
                 .map(r -> new ReconciliationView(r.getId(), r.getFamilyMemberId(), memberNames.get(r.getFamilyMemberId()), r.getAccountId(),

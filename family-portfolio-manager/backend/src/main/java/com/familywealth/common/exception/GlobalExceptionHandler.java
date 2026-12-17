@@ -100,6 +100,16 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, "BAD_UPLOAD", "Send the file as multipart/form-data", req, List.of());
     }
 
+    /** The database is down, frozen or dropped the connection: the change was rolled back, so a retry is safe. */
+    @ExceptionHandler({org.springframework.dao.DataAccessResourceFailureException.class, org.springframework.transaction.CannotCreateTransactionException.class,
+            org.springframework.dao.QueryTimeoutException.class, org.springframework.dao.TransientDataAccessException.class,
+            org.hibernate.exception.JDBCConnectionException.class})
+    public ResponseEntity<ApiError> handleDatabaseDown(Exception ex, HttpServletRequest req) {
+        org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class).error("Database unavailable on {} {}: {}", req.getMethod(), req.getRequestURI(), ex.getMessage());
+        return build(HttpStatus.SERVICE_UNAVAILABLE, "DATABASE_UNAVAILABLE",
+                "The database is not reachable right now. Nothing was saved; please try again in a minute.", req, List.of());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest req) {
         if (ex instanceof org.springframework.web.ErrorResponse) return handleFramework(ex, req);

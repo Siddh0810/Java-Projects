@@ -46,7 +46,7 @@ class LedgerApiIntegrationTest {
 
     @Test @Order(1)
     void bootstrapAdminAndFamily() throws Exception {
-        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin"), 201);
+        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin", "acceptTerms", true), 201);
         adminToken = login("admin@example.test", "Admin-Pass-123");
         self = id(call(post("/api/v1/family-members"), adminToken, Map.of("fullName", "Self", "relationship", "SELF"), 201));
         spouse = id(call(post("/api/v1/family-members"), adminToken, Map.of("fullName", "Spouse", "relationship", "SPOUSE"), 201));
@@ -113,13 +113,15 @@ class LedgerApiIntegrationTest {
 
     @Test @Order(6)
     void unauthorizedMemberAccessIsBlocked() throws Exception {
-        // TEST 13: a self-registered user sees nothing until granted, and cannot read restricted records
-        call(post("/api/v1/auth/register"), null, Map.of("email", "viewer@example.test", "password", "Viewer-Pass-123", "fullName", "Viewer"), 201);
+        // TEST 13: a self-registered user gets their own, empty family space and cannot reach this family's records
+        call(post("/api/v1/auth/register"), null, Map.of("email", "viewer@example.test", "password", "Viewer-Pass-123", "fullName", "Viewer", "acceptTerms", true), 201);
         viewerToken = login("viewer@example.test", "Viewer-Pass-123");
         assertThat(call(get("/api/v1/family-members"), viewerToken, null, 200).size()).isZero();
         call(get("/api/v1/portfolio/summary?memberIds=" + self), viewerToken, null, 403);
-        call(get("/api/v1/family-members/" + self), viewerToken, null, 403);
-        call(post("/api/v1/family-members"), viewerToken, Map.of("fullName", "X", "relationship", "OTHER"), 403);
+        call(get("/api/v1/family-members/" + self), viewerToken, null, 404);
+        // A member they add lands in their own space; this family's administrator never sees it.
+        long theirs = call(post("/api/v1/family-members"), viewerToken, Map.of("fullName", "X", "relationship", "OTHER"), 201).get("id").asLong();
+        call(get("/api/v1/family-members/" + theirs), adminToken, null, 404);
         call(get("/api/v1/portfolio/summary"), null, null, 401);
     }
 

@@ -12,6 +12,9 @@ public class FamilyMember extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "household_id", nullable = false)
+    private Long householdId;
     @Column(name = "full_name", nullable = false)
     private String fullName;
     @Enumerated(EnumType.STRING)
@@ -48,4 +51,6 @@ public class FamilyMember extends Auditable {
     public Instant getDeletedAt() { return deletedAt; }
     public void setDeletedAt(Instant deletedAt) { this.deletedAt = deletedAt; }
     public boolean isDeleted() { return deletedAt != null; }
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
 }

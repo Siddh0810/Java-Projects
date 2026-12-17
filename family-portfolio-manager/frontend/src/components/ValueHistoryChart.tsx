@@ -53,7 +53,7 @@ export function ValueHistoryChart({ memberIds }: { memberIds: number[] }) {
           <Alert severity="warning" sx={{ mb: 1 }}>
             {incompleteDays} day(s) in this range include holdings without a price. On those days the value covers priced holdings only
             (compared with their cost). Common causes: shares credited before they started trading (IPO allotments, demergers dated with
-            the original purchase), or price history not loaded yet (Admin → Market Data). Hover a day to see how many holdings it affects.
+            the original purchase), or price history not loaded yet (Platform → Market Data, for the person who runs the app). Hover a day to see how many holdings it affects.
           </Alert>)}
         {history.loading && !history.data ? <Typography color="text.secondary">Loading…</Typography> : !data.length ? (
           <Typography color="text.secondary">No history yet. It is built automatically a few minutes after transactions are recorded.</Typography>

@@ -9,6 +9,13 @@ spring:
     password: ${DB_PASSWORD:}
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      # Fail fast when the database is down instead of making every request wait 30 s (chaos test, Dec 2026).
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
+      # A frozen database or network must not hold a request forever: bound connects, reads and statements.
+      connection-init-sql: SET statement_timeout = '${DB_STATEMENT_TIMEOUT:120s}'
+      data-source-properties:
+        connectTimeout: 5
+        socketTimeout: ${DB_SOCKET_TIMEOUT_SECONDS:180}
   jpa:
     open-in-view: false
     hibernate:
@@ -93,11 +100,14 @@ app:
     refresh-token-ttl: ${JWT_REFRESH_TTL:P14D}
     password-reset-ttl: PT30M
     refresh-cookie-secure: ${REFRESH_COOKIE_SECURE:true}
+    # Automatic sign-out: after this long without activity, and after this long in total (password needed again).
+    session-idle-timeout: ${SESSION_IDLE_TIMEOUT:PT30M}
+    session-max-age: ${SESSION_MAX_AGE:P7D}
     max-failed-logins: 5
     lockout-duration: PT15M
     # OPEN: anyone may register (new users see nothing until an admin grants access).
     # FIRST_USER_ONLY: only the bootstrap admin may self-register; admins create other users.
-    registration-mode: ${REGISTRATION_MODE:FIRST_USER_ONLY}
+    registration-mode: ${REGISTRATION_MODE:INVITE_ONLY}
     auth-rate-limit-per-minute: 20
     # All API requests per client IP per minute (uploads, searches, scripts gone wrong).
     api-rate-limit-per-minute: ${API_RATE_LIMIT_PER_MINUTE:600}
@@ -124,6 +134,10 @@ app:
     # Keep it safe and backed up: files cannot be read without it. Never commit a real key.
     encryption-key: ${DOCUMENT_ENCRYPTION_KEY:}
     max-file-bytes: 20971520
+  topup:
+    # Lumpsum Check for index funds: checks each user's rules at 12:00 on weekdays (India time).
+    scheduler-enabled: ${TOPUP_SCHEDULER_ENABLED:true}
+    check-cron: ${TOPUP_CHECK_CRON:0 0 12 * * MON-FRI}
   notifications:
     # Daily summary, big portfolio moves, missing prices (after the 16:15 equity refresh) and SIP reminders.
     scheduler-enabled: ${NOTIFICATION_SCHEDULER_ENABLED:true}

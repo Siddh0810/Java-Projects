@@ -61,31 +61,77 @@ describe('signing in', () => {
   });
 });
 
-describe('registration form', () => {
-  it('enforces the password rules and matching confirmation', async () => {
-    const server = new FakeServer().on('GET /auth/registration-status', { registrationOpen: true, bootstrapRequired: true });
+describe('creating a family space', () => {
+  it('enforces the password rules, matching confirmation and terms', async () => {
+    const server = new FakeServer().on('GET /auth/registration-status', { registrationOpen: true, bootstrapRequired: true, inviteRequired: false });
     const { user } = renderApp('/register', { server });
-    expect(await screen.findByText(/will become the family administrator/)).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Full name'), 'Asha');
+    expect(await screen.findByText(/This is the first account/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Your name'), 'Asha');
     await user.type(screen.getByLabelText('Email'), 'asha@example.test');
     await user.type(screen.getByLabelText('Password'), 'short');
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    await user.click(screen.getByRole('button', { name: /create family space/i }));
     expect(await screen.findByText('At least 10 characters')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Password'));
     await user.type(screen.getByLabelText('Password'), 'alllowercase1');
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    await user.click(screen.getByRole('button', { name: /create family space/i }));
     expect(await screen.findByText('Include an upper-case letter')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Password'));
     await user.type(screen.getByLabelText('Password'), 'Valid-Pass-123');
     await user.type(screen.getByLabelText('Confirm password'), 'Valid-Pass-124');
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    await user.click(screen.getByRole('button', { name: /create family space/i }));
     expect(await screen.findByText('Passwords do not match')).toBeInTheDocument();
+    expect(screen.getByText('Please accept the terms and privacy notice')).toBeInTheDocument();
     expect(server.calls('POST', '/auth/register')).toHaveLength(0);
   });
 
-  it('tells people when self-registration is closed', async () => {
-    const server = new FakeServer().on('GET /auth/registration-status', { registrationOpen: false, bootstrapRequired: false });
+  it('creates the family space with its name once the terms are accepted', async () => {
+    const server = new FakeServer().on('GET /auth/registration-status', { registrationOpen: true, bootstrapRequired: false, inviteRequired: false })
+      .on('POST /auth/register', { status: 201, body: { id: 5 } });
+    const { user } = renderApp('/register', { server });
+    await user.type(await screen.findByLabelText('Family name'), 'Sharma family');
+    await user.type(screen.getByLabelText('Your name'), 'Asha');
+    await user.type(screen.getByLabelText('Email'), 'asha@example.test');
+    await user.type(screen.getByLabelText('Password'), 'Valid-Pass-123');
+    await user.type(screen.getByLabelText('Confirm password'), 'Valid-Pass-123');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /create family space/i }));
+    expect(await screen.findByText(/Your family space is ready/)).toBeInTheDocument();
+    expect(server.calls('POST', '/auth/register')[0].body).toMatchObject({ householdName: 'Sharma family', fullName: 'Asha', acceptTerms: true });
+  });
+
+  it('tells people when sign-up needs an invite', async () => {
+    const server = new FakeServer().on('GET /auth/registration-status', { registrationOpen: false, bootstrapRequired: false, inviteRequired: true });
     renderApp('/register', { server });
-    expect(await screen.findByText(/Self-registration is disabled/)).toBeInTheDocument();
+    expect(await screen.findByText(/Sign-up needs an invite link/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /create family space/i })).toBeDisabled();
+  });
+
+  it('sends the invite token from a join link', async () => {
+    const server = new FakeServer().on('POST /auth/invite-check', { valid: true, expiresAt: '2026-12-19T00:00:00Z' })
+      .on('POST /auth/register', { status: 201, body: { id: 6 } });
+    const { user } = renderApp('/join/tok-123', { server });
+    expect(await screen.findByText(/You have been invited/)).toBeInTheDocument();
+    expect(server.calls('POST', '/auth/invite-check')[0].body).toEqual({ token: 'tok-123' });
+    await user.type(screen.getByLabelText('Your name'), 'Ravi');
+    await user.type(screen.getByLabelText('Email'), 'ravi@example.test');
+    await user.type(screen.getByLabelText('Password'), 'Valid-Pass-123');
+    await user.type(screen.getByLabelText('Confirm password'), 'Valid-Pass-123');
+    await user.click(screen.getByRole('checkbox'));
+    await user.click(screen.getByRole('button', { name: /create family space/i }));
+    await waitFor(() => expect(server.calls('POST', '/auth/register')).toHaveLength(1));
+    expect(server.calls('POST', '/auth/register')[0].body).toMatchObject({ inviteToken: 'tok-123' });
+  });
+
+  it('explains when an invite link no longer works', async () => {
+    const server = new FakeServer().on('POST /auth/invite-check', { valid: false });
+    renderApp('/join/old', { server });
+    expect(await screen.findByText(/This invite link is not valid any more/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Your name')).not.toBeInTheDocument();
+  });
+
+  it('shows the terms page without signing in', async () => {
+    renderApp('/terms');
+    expect(await screen.findByRole('heading', { name: 'Terms and privacy' })).toBeInTheDocument();
+    expect(screen.getByText(/Anyone who controls the server/)).toBeInTheDocument();
   });
 });

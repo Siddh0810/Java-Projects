@@ -42,9 +42,11 @@ public class ReadinessService {
     private final JdbcTemplate jdbc;
     private final MarketDataRunRepository runs;
     private final boolean swagger;
+    private final com.familywealth.household.PlatformSettings platformSettings;
 
     public ReadinessService(AppProperties props, DocumentCrypto crypto, MailGateway mail, JdbcTemplate jdbc, MarketDataRunRepository runs,
-                            @Value("${springdoc.api-docs.enabled:true}") boolean swagger) {
+                            @Value("${springdoc.api-docs.enabled:true}") boolean swagger, com.familywealth.household.PlatformSettings platformSettings) {
+        this.platformSettings = platformSettings;
         this.props = props;
         this.crypto = crypto;
         this.mail = mail;
@@ -75,9 +77,9 @@ public class ReadinessService {
         if (props.security().refreshCookieSecure()) out.add(ok("Session cookie", "The sign-in cookie is only sent over HTTPS."));
         else out.add(new Check("Session cookie", https ? Level.FAIL : Level.WARN,
                 "REFRESH_COOKIE_SECURE is false, so the sign-in cookie can travel over plain HTTP. Set it to true when using HTTPS."));
-        out.add(props.security().registrationMode() == AppProperties.RegistrationMode.OPEN
-                ? warn("Registration", "REGISTRATION_MODE is OPEN: anyone who can reach the app can create an account (with no access until granted). Use FIRST_USER_ONLY.")
-                : ok("Registration", "Only administrators create accounts."));
+        out.add(platformSettings.signupMode() == AppProperties.RegistrationMode.OPEN
+                ? warn("Sign-up", "Sign-up is open: anyone who can reach the app can create a family space. Switch to invite-only under Platform → Families & invites unless you mean it.")
+                : ok("Sign-up", "New families join only with an invite link."));
         out.add(swagger ? warn("API documentation", "Swagger UI is enabled (SWAGGER_ENABLED). Turn it off on a public server.")
                 : ok("API documentation", "Swagger UI is off."));
         out.add(crypto.isConfigured() ? ok("Documents", "Documents are encrypted with DOCUMENT_ENCRYPTION_KEY. Keep a safe copy of the key: files cannot be opened without it.")

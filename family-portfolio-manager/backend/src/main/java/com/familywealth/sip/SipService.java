@@ -340,7 +340,7 @@ public class SipService {
         access.assertCanEdit(r.familyMemberId());
         InvestmentAccount a = accounts.findById(r.accountId()).orElseThrow(() -> new NotFoundException("Account", r.accountId()));
         if (!a.isOwnedBy(r.familyMemberId())) throw new BusinessRuleException("ACCOUNT_NOT_OWNED", "That account does not belong to this family member");
-        instruments.findById(r.instrumentId()).orElseThrow(() -> new NotFoundException("Instrument", r.instrumentId()));
+        instruments.findVisible(r.instrumentId(), com.familywealth.auth.security.CurrentUser.get().householdId()).orElseThrow(() -> new NotFoundException("Instrument", r.instrumentId()));
         if (r.frequency() == Frequency.WEEKLY && r.dayOfWeek() == null) throw new BusinessRuleException("SIP_DAY", "Choose the day of the week");
         if (r.frequency() != Frequency.WEEKLY && r.dayOfMonth() == null) throw new BusinessRuleException("SIP_DAY", "Choose the day of the month (1 to 28)");
         if (r.endDate() != null && r.endDate().isBefore(r.startDate())) throw new BusinessRuleException("SIP_DATES", "The end date is before the start date");

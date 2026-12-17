@@ -42,7 +42,22 @@ public class UserAdminService {
 
     @Transactional(readOnly = true)
     public List<UserView> list() {
-        return users.findAll().stream().map(AuthService::view).toList();
+        return users.findByHouseholdIdOrderByIdAsc(CurrentUser.get().householdId()).stream().map(AuthService::view).toList();
+    }
+
+    /** A user of the caller's household; another household's user is "not found". */
+    private User own(Long id) {
+        return users.findById(id).filter(u -> u.getHouseholdId().equals(CurrentUser.get().householdId()))
+                .orElseThrow(() -> new NotFoundException("User", id));
+    }
+
+    /** Only a platform administrator may grant or remove the platform role; family admins keep it as it was. */
+    private java.util.Set<Role> allowedRoles(java.util.Set<Role> requested, java.util.Set<Role> current) {
+        EnumSet<Role> roles = EnumSet.copyOf(requested);
+        if (!CurrentUser.get().isPlatformAdmin()) {
+            if (current.contains(Role.PLATFORM_ADMIN)) roles.add(Role.PLATFORM_ADMIN); else roles.remove(Role.PLATFORM_ADMIN);
+        }
+        return roles;
     }
 
     @Transactional
@@ -53,8 +68,9 @@ public class UserAdminService {
         u.setEmail(req.email().trim().toLowerCase());
         u.setFullName(req.fullName().trim());
         u.setPasswordHash(encoder.encode(req.temporaryPassword()));
-        u.setRoles(EnumSet.copyOf(req.roles()));
+        u.setRoles(allowedRoles(req.roles(), EnumSet.noneOf(Role.class)));
         u.setLinkedMemberId(req.linkedMemberId());
+        u.setHouseholdId(CurrentUser.get().householdId());
         users.save(u);
         audit.record("USER", u.getId(), "CREATE", null, AuthService.view(u), null);
         return AuthService.view(u);
@@ -62,14 +78,19 @@ public class UserAdminService {
 
     @Transactional
     public UserView update(Long id, UpdateUserRequest req) {
-        User u = users.findById(id).orElseThrow(() -> new NotFoundException("User", id));
+        User u = own(id);
+        if (u.hasRole(Role.PLATFORM_ADMIN) && !CurrentUser.get().isPlatformAdmin()) {
+            // Otherwise a second family administrator could disable or demote the person who runs the whole app.
+            throw new com.familywealth.common.exception.ForbiddenException("Only the platform administrator can change the platform administrator's account");
+        }
         var before = AuthService.view(u);
-        boolean removingOwnAdmin = id.equals(CurrentUser.get().userId()) && (!req.roles().contains(Role.ADMIN) || !req.enabled());
+        boolean removingOwnAdmin = id.equals(CurrentUser.get().userId()) && (!req.roles().contains(Role.ADMIN) || !req.enabled()
+                || (u.hasRole(Role.PLATFORM_ADMIN) && !req.roles().contains(Role.PLATFORM_ADMIN)));
         if (removingOwnAdmin) {
             throw new BusinessRuleException("SELF_LOCKOUT", "You cannot remove your own administrator access or disable yourself");
         }
         if (req.linkedMemberId() != null) members.load(req.linkedMemberId());
-        u.setRoles(EnumSet.copyOf(req.roles()));
+        u.setRoles(allowedRoles(req.roles(), u.getRoles()));
         u.setEnabled(req.enabled());
         u.setLinkedMemberId(req.linkedMemberId());
         // Roles are re-read from the database on every request, so changes apply immediately.
@@ -80,14 +101,14 @@ public class UserAdminService {
 
     @Transactional(readOnly = true)
     public List<MemberPermission> permissions(Long userId) {
-        users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
+        own(userId);
         return permissions.findByUserId(userId).stream()
                 .map(p -> new MemberPermission(p.getFamilyMemberId(), p.isCanView(), p.isCanEdit())).toList();
     }
 
     @Transactional
     public List<MemberPermission> setPermissions(Long userId, PermissionsRequest req) {
-        User u = users.findById(userId).orElseThrow(() -> new NotFoundException("User", userId));
+        User u = own(userId);
         var before = permissions(userId);
         permissions.deleteByUserId(userId);
         permissions.flush();

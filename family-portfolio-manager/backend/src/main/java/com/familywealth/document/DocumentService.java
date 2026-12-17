@@ -182,7 +182,7 @@ public class DocumentService {
             InvestmentAccount a = accounts.findById(m.accountId()).orElseThrow(() -> new NotFoundException("Account", m.accountId()));
             if (!a.isOwnedBy(m.familyMemberId())) throw new BusinessRuleException("ACCOUNT_NOT_OWNED", "That account does not belong to this family member");
         }
-        if (m.instrumentId() != null) instruments.findById(m.instrumentId()).orElseThrow(() -> new NotFoundException("Instrument", m.instrumentId()));
+        if (m.instrumentId() != null) instruments.findVisible(m.instrumentId(), com.familywealth.auth.security.CurrentUser.get().householdId()).orElseThrow(() -> new NotFoundException("Instrument", m.instrumentId()));
     }
 
     private static void apply(Document d, Meta m, String filename) {

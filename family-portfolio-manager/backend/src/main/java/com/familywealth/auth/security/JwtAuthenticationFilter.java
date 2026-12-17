@@ -35,6 +35,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
+            try {
             jwtService.parse(header.substring(7)).ifPresent(claims -> {
                 Long userId = Long.valueOf(claims.getSubject());
                 users.findById(userId).filter(User::isEnabled).ifPresent(user -> {
@@ -42,12 +43,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     // Tokens issued before the last password change are rejected (1s tolerance: JWT iat has second precision).
                     if (issuedAt.plusSeconds(1).isBefore(user.getPasswordChangedAt())) return;
                     var principal = new AppPrincipal(user.getId(), user.getEmail(), user.getFullName(),
-                            user.getRoles(), user.getLinkedMemberId());
+                            user.getRoles(), user.getLinkedMemberId(), user.getHouseholdId());
                     var authorities = user.getRoles().stream().map(r -> new SimpleGrantedAuthority("ROLE_" + r.name())).toList();
                     var auth = new UsernamePasswordAuthenticationToken(principal, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 });
             });
+            } catch (org.springframework.dao.DataAccessException | org.springframework.transaction.TransactionException
+                     | org.hibernate.exception.JDBCConnectionException e) {
+                // The user check needs the database; without it answer clearly instead of a bare 500.
+                response.setStatus(503);
+                response.setContentType("application/json");
+                response.getWriter().write("{\"status\":503,\"code\":\"DATABASE_UNAVAILABLE\",\"message\":\"The database is not reachable right now. Please try again in a minute.\",\"path\":\"\",\"fieldErrors\":[]}");
+                return;
+            }
         }
         chain.doFilter(request, response);
     }

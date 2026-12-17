@@ -75,6 +75,12 @@ public class ReportsController {
         fy = fy.replace('+', ' ').strip();                  // a '+' for the space when a client form-encodes it
         if (fy.matches("\\d{4}-\\d{2}")) fy = "FY " + fy;
         if (!fy.matches("FY \\d{4}-\\d{2}")) throw new com.familywealth.common.exception.BusinessRuleException("INVALID_YEAR", "Financial year must look like FY 2025-26");
+        // The second year must follow the first (FY 2024-25), so "FY 2024-26" is not silently shown as an empty year.
+        int start = Integer.parseInt(fy.substring(3, 7)), end = Integer.parseInt(fy.substring(8, 10));
+        if ((start + 1) % 100 != end) {
+            throw new com.familywealth.common.exception.BusinessRuleException("INVALID_YEAR",
+                    "A financial year runs April to March, e.g. FY " + start + "-" + String.format("%02d", (start + 1) % 100));
+        }
         return fy;
     }
 }

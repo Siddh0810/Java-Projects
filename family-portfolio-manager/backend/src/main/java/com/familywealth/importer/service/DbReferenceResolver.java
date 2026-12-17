@@ -28,6 +28,7 @@ class DbReferenceResolver implements ReferenceResolver {
     private final List<FamilyMember> members;
     private final List<InvestmentAccount> accounts;
     private final InstrumentRepository instruments;
+    private final Long householdId;
     private final Map<String, ImportMapping> mappings = new HashMap<>();
 
     private final Map<String, Ref> memberCache = new HashMap<>();
@@ -35,20 +36,30 @@ class DbReferenceResolver implements ReferenceResolver {
     private final Map<String, InstrumentMatch> instrumentCache = new HashMap<>();
 
     DbReferenceResolver(String sourceCode, Long defaultMemberId, Long defaultAccountId, String defaultExchange,
-                        Set<Long> allowedMemberIds, boolean requireEdit, FamilyMemberRepository memberRepo,
+                        Set<Long> allowedMemberIds, boolean requireEdit, Long householdId, FamilyMemberRepository memberRepo,
                         InvestmentAccountRepository accountRepo, InstrumentRepository instruments, List<ImportMapping> allMappings) {
         this.defaultMemberId = defaultMemberId;
         this.defaultAccountId = defaultAccountId;
         this.defaultExchange = defaultExchange;
         this.allowedMemberIds = allowedMemberIds;
         this.requireEdit = requireEdit;
-        this.members = memberRepo.findByDeletedAtIsNullOrderByIdAsc();
-        this.accounts = accountRepo.findByDeletedAtIsNullOrderByNameAsc();
+        // Only this household's members and accounts: a name in a file must never match another family's member.
+        this.members = memberRepo.findByHouseholdIdAndDeletedAtIsNullOrderByIdAsc(householdId);
+        Set<Long> householdMembers = new HashSet<>();
+        this.members.forEach(m -> householdMembers.add(m.getId()));
+        this.accounts = accountRepo.findByDeletedAtIsNullOrderByNameAsc().stream()
+                .filter(a -> a.getOwners().stream().anyMatch(o -> householdMembers.contains(o.getFamilyMemberId()))).toList();
         this.instruments = instruments;
+        this.householdId = householdId;
         // Mappings for this source win over the same value mapped for another source.
         allMappings.stream().filter(m -> !m.getSourceCode().equals(sourceCode)).forEach(m -> mappings.put(mapKey(m.getMappingType(), m.getSourceValue()), m));
         allMappings.stream().filter(m -> m.getSourceCode().equals(sourceCode)).forEach(m -> mappings.put(mapKey(m.getMappingType(), m.getSourceValue()), m));
     }
+
+    /** Shared instruments, and this household's private ones; never another family's private instruments. */
+    private List<Instrument> usable(List<Instrument> found) { return found.stream().filter(this::usable).toList(); }
+
+    private boolean usable(Instrument i) { return i.getHouseholdId() == null || i.getHouseholdId().equals(householdId); }
 
     static String normalizeValue(ImportMapping.Type type, String value) {
         String v = value.strip().replaceAll("\\s+", " ").toUpperCase(Locale.ROOT);
@@ -137,11 +148,11 @@ class DbReferenceResolver implements ReferenceResolver {
     private InstrumentMatch resolveInstrument(InstrumentRef ref) {
         ImportMapping m = mappings.get(mapKey(ImportMapping.Type.INSTRUMENT, ref.mappingKey()));
         if (m != null) {
-            return instruments.findById(m.getTargetId()).map(DbReferenceResolver::match)
+            return instruments.findById(m.getTargetId()).filter(i -> usable(i)).map(DbReferenceResolver::match)
                     .orElseThrow(() -> new ValueException("UNKNOWN_INSTRUMENT", "Mapped instrument #" + m.getTargetId() + " no longer exists"));
         }
         if (ref.isin() != null) {
-            InstrumentMatch byIsin = pick(instruments.findByIsin(ref.isin()), ref, "ISIN " + ref.isin());
+            InstrumentMatch byIsin = pick(usable(instruments.findByIsin(ref.isin())), ref, "ISIN " + ref.isin());
             if (byIsin != null) return byIsin;
         }
         if (ref.schemeCode() != null) {
@@ -153,12 +164,12 @@ class DbReferenceResolver implements ReferenceResolver {
                 Optional<Instrument> i = instruments.findBySymbolAndExchange(ref.symbol(), ref.exchange());
                 if (i.isPresent()) return match(i.get());
             } else {
-                InstrumentMatch bySymbol = pick(instruments.findBySymbol(ref.symbol()), ref, "symbol " + ref.symbol());
+                InstrumentMatch bySymbol = pick(usable(instruments.findBySymbol(ref.symbol())), ref, "symbol " + ref.symbol());
                 if (bySymbol != null) return bySymbol;
             }
         }
         if (ref.name() != null) {
-            InstrumentMatch byName = pick(instruments.findByNameIgnoreCase(ref.name()), ref, "name '" + ref.name() + "'");
+            InstrumentMatch byName = pick(usable(instruments.findByNameIgnoreCase(ref.name())), ref, "name '" + ref.name() + "'");
             if (byName != null) return byName;
         }
         throw new ValueException("UNKNOWN_INSTRUMENT", "'" + ref.display() + "' is not in the instrument list. Add it under Instruments or map it, then re-validate.");

@@ -60,6 +60,15 @@ public final class ExcelGridReader {
         }
     }
 
+    /*
+     * An .xlsx is a zip. POI's default guard still lets each part expand 100x, so a 20 MB upload could unpack to
+     * about 2 GB in memory and take the server down. Real broker sheets unpack to a few MB; 50 MB per part is ample.
+     */
+    static {
+        org.apache.poi.openxml4j.util.ZipSecureFile.setMaxEntrySize(50L * 1024 * 1024);
+        org.apache.poi.openxml4j.util.ZipSecureFile.setMinInflateRatio(0.01);
+    }
+
     private static Workbook open(byte[] bytes) {
         try {
             return WorkbookFactory.create(new ByteArrayInputStream(bytes));

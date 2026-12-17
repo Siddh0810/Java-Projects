@@ -25,7 +25,7 @@ const schema = z.object({
   openedOn: z.string().optional(),
   closedOn: z.string().optional(),
   notes: z.string().max(2000).optional(),
-  owners: z.array(z.object({ familyMemberId: z.coerce.number().positive('Select a member'), role: z.enum(['PRIMARY', 'JOINT', 'NOMINEE', 'GUARDIAN']) }))
+  owners: z.array(z.object({ familyMemberId: z.coerce.number<number>().positive('Select a member'), role: z.enum(['PRIMARY', 'JOINT', 'NOMINEE', 'GUARDIAN']) }))
     .min(1).refine((o) => o.filter((x) => x.role === 'PRIMARY').length === 1, 'Exactly one primary owner'),
 });
 type Form = z.infer<typeof schema>;

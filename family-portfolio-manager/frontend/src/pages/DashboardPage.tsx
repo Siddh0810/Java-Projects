@@ -58,7 +58,7 @@ export default function DashboardPage() {
       {!s.valuationComplete && s.openHoldings > 0 && (
         <Alert severity="warning" sx={{ mb: 2 }}>
           {s.unpricedHoldings} of {s.openHoldings} holdings have no price yet, so market value and unrealized P&L cover only priced holdings.
-          An admin can see why under Admin → Market Data (usually a provider that is not configured) or enter prices under Admin → Manual Prices.
+          The person who runs the app can see why under Platform → Market Data (usually a price source that is not set up). A family administrator can enter a price for a security only your family holds under Family admin → Manual Prices.
         </Alert>
       )}
       {s.staleHoldings > 0 && <Alert severity="info" sx={{ mb: 2 }}>{s.staleHoldings} holding(s) use stale prices.</Alert>}

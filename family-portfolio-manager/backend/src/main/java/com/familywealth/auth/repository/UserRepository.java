@@ -11,4 +11,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCase(String email);
+    java.util.List<User> findByHouseholdIdOrderByIdAsc(Long householdId);
+    long countByHouseholdId(Long householdId);
 }

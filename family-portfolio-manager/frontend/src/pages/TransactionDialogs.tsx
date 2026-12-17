@@ -150,8 +150,8 @@ export function TransactionDialog({ edit, members, accounts, onClose, onSaved }:
 // ------------------------------------------------------------------------------------------------
 
 const transferSchema = z.object({
-  fromMemberId: z.coerce.number().positive(), fromAccountId: z.coerce.number().positive('Select account'),
-  toMemberId: z.coerce.number().positive(), toAccountId: z.coerce.number().positive('Select account'),
+  fromMemberId: z.coerce.number<number>().positive(), fromAccountId: z.coerce.number<number>().positive('Select account'),
+  toMemberId: z.coerce.number<number>().positive(), toAccountId: z.coerce.number<number>().positive('Select account'),
   tradeDate: z.string().min(1), quantity: decimalText.refine((q) => q !== '' && Number(q) > 0, 'Must be positive'), notes: z.string().optional(),
 });
 type TransferForm = z.infer<typeof transferSchema>;

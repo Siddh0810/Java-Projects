@@ -41,7 +41,7 @@ class WatchlistIntegrationTest {
 
     @Test @Order(1)
     void setUp() throws Exception {
-        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin"), 201);
+        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin", "acceptTerms", true), 201);
         admin = login("admin@example.test", "Admin-Pass-123");
         call(post("/api/v1/admin/users"), admin, Map.of("email", "user@example.test", "fullName", "User", "temporaryPassword", "User-Pass-1234",
                 "roles", new String[]{"FAMILY_MEMBER"}), 201);

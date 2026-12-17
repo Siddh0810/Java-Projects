@@ -7,14 +7,14 @@ import { api, errorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { useColorMode } from '../App';
 import { PageHeader } from '../components/PageHeader';
-import { ReadinessCard } from '../components/ReadinessCard';
+import { FamilyDataCard } from '../components/FamilyDataCard';
 import { passwordSchema } from './AuthPages';
 
 const schema = z.object({ currentPassword: z.string().min(1, 'Required'), newPassword: passwordSchema, confirm: z.string() })
   .refine((v) => v.newPassword === v.confirm, { path: ['confirm'], message: 'Passwords do not match' });
 
 export default function SettingsPage() {
-  const { user, setUser, isAdmin } = useAuth();
+  const { user, setUser } = useAuth();
   const { mode, toggle } = useColorMode();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [name, setName] = useState(user?.fullName ?? '');
@@ -22,7 +22,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Settings" subtitle="Profile, security and appearance" />
+      <PageHeader title="Settings" subtitle="Profile, family, security and appearance" />
       {msg && <Alert severity={msg.ok ? 'success' : 'error'} sx={{ mb: 2 }} onClose={() => setMsg(null)}>{msg.text}</Alert>}
       <Stack spacing={3} sx={{ maxWidth: 560 }}>
         <Card><CardContent>
@@ -36,6 +36,7 @@ export default function SettingsPage() {
           </Stack>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{user?.email}</Typography>
         </CardContent></Card>
+        <FamilyDataCard />
         <Card><CardContent>
           <Typography variant="h6" gutterBottom>Appearance</Typography>
           <FormControlLabel control={<Switch checked={mode === 'dark'} onChange={toggle} />} label="Dark mode" />
@@ -55,7 +56,6 @@ export default function SettingsPage() {
           </Stack>
         </CardContent></Card>
       </Stack>
-      {isAdmin && <Stack sx={{ mt: 3, maxWidth: 900 }}><ReadinessCard /></Stack>}
     </>
   );
 }

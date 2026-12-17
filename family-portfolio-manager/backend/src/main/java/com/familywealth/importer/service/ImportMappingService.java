@@ -53,7 +53,7 @@ public class ImportMappingService {
     @Transactional(readOnly = true)
     public List<ValueMappingView> list() {
         Set<Long> visible = access.visibleMemberIds();
-        return mappings.findAllByOrderBySourceCodeAscMappingTypeAscSourceValueAsc().stream()
+        return mappings.findByHouseholdIdOrderBySourceCodeAscMappingTypeAscSourceValueAsc(access.householdId()).stream()
                 .filter(m -> switch (m.getMappingType()) {
                     case MEMBER -> visible.contains(m.getTargetId());
                     case ACCOUNT -> accounts.findById(m.getTargetId()).map(a -> a.getOwners().stream().anyMatch(o -> visible.contains(o.getFamilyMemberId()))).orElse(false);
@@ -84,7 +84,7 @@ public class ImportMappingService {
             }
             case INSTRUMENT -> {
                 targetId = required(req.targetId());
-                if (!instruments.existsById(targetId)) throw new NotFoundException("Instrument", targetId);
+                if (instruments.findVisible(targetId, com.familywealth.auth.security.CurrentUser.get().householdId()).isEmpty()) throw new NotFoundException("Instrument", targetId);
             }
             case TRANSACTION_TYPE -> {
                 if (req.targetType() == null) throw new BusinessRuleException("TARGET_REQUIRED", "Choose the ledger transaction type");
@@ -98,9 +98,14 @@ public class ImportMappingService {
         String finalSource = source;
         Long finalTargetId = targetId;
         String finalTargetValue = targetValue;
-        ImportMapping m = mappings.findBySourceCodeAndMappingTypeAndSourceValue(source, req.type(), value)
+        Long household = access.householdId();
+        ImportMapping m = mappings.findByHouseholdIdAndSourceCodeAndMappingTypeAndSourceValue(household, source, req.type(), value)
                 .map(existing -> { existing.retarget(finalTargetId, finalTargetValue); return existing; })
-                .orElseGet(() -> new ImportMapping(finalSource, req.type(), value, finalTargetId, finalTargetValue, CurrentUser.idOrNull()));
+                .orElseGet(() -> {
+                    ImportMapping created = new ImportMapping(finalSource, req.type(), value, finalTargetId, finalTargetValue, CurrentUser.idOrNull());
+                    created.setHouseholdId(household);
+                    return created;
+                });
         mappings.save(m);
         audit.record("IMPORT_MAPPING", m.getId(), "SAVE", null, Map.of("type", m.getMappingType(), "value", m.getSourceValue(),
                 "targetId", String.valueOf(m.getTargetId()), "targetValue", String.valueOf(m.getTargetValue())), null);
@@ -110,7 +115,7 @@ public class ImportMappingService {
     @Transactional
     public void delete(Long id) {
         if (CurrentUser.get().isReadOnly()) throw new ForbiddenException("Read-only users cannot change import mappings");
-        ImportMapping m = mappings.findById(id).orElseThrow(() -> new NotFoundException("Import mapping", id));
+        ImportMapping m = mappings.findByIdAndHouseholdId(id, access.householdId()).orElseThrow(() -> new NotFoundException("Import mapping", id));
         if (!CurrentUser.get().isAdmin() && !java.util.Objects.equals(m.getCreatedBy(), CurrentUser.idOrNull())) {
             throw new ForbiddenException("Only an administrator or the person who created this mapping can delete it");
         }

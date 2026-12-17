@@ -31,11 +31,14 @@ public class ManualMarketDataController {
     private final AuditService audit;
     private final com.familywealth.snapshot.SnapshotInvalidator snapshots;
     private final org.springframework.context.ApplicationEventPublisher events;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public ManualMarketDataController(MarketPriceRepository prices, FxRateRepository fxRates, InstrumentService instruments,
                                       PriceLookupService lookup, AuditService audit,
                                       com.familywealth.snapshot.SnapshotInvalidator snapshots,
-                                      org.springframework.context.ApplicationEventPublisher events) {
+                                      org.springframework.context.ApplicationEventPublisher events,
+                                      org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.snapshots = snapshots;
         this.events = events;
         this.prices = prices;
@@ -57,10 +60,11 @@ public class ManualMarketDataController {
 
     @PostMapping("/manual-prices")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasAnyRole('PLATFORM_ADMIN', 'ADMIN')")
     @Transactional
     public PriceView manualPrice(@Valid @RequestBody ManualPriceRequest req) {
         Instrument i = instruments.load(req.instrumentId());
+        if (!CurrentUser.get().isPlatformAdmin()) assertOnlyThisFamilyUsesIt(i);
         MarketPrice p = prices.findByInstrumentIdAndPriceDateAndProvider(i.getId(), req.priceDate(), "MANUAL").orElse(null);
         BigDecimal before = p == null ? null : p.getPrice();
         if (p == null) {
@@ -86,7 +90,7 @@ public class ManualMarketDataController {
 
     @PostMapping("/manual-fx-rates")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     @Transactional
     public FxRate manualFx(@Valid @RequestBody ManualFxRequest req) {
         if ("INR".equals(req.fromCurrency())) throw new BusinessRuleException("INVALID_FX", "INR is the base currency");
@@ -98,6 +102,29 @@ public class ManualMarketDataController {
         snapshots.everyone(req.rateDate());
         audit.record("FX_RATE", req.fromCurrency() + "@" + req.rateDate(), "MANUAL_FX", null, req, null);
         return r;
+    }
+
+    /**
+     * Prices are shared by every family. A family administrator may value a security only when their family holds it
+     * and no other family holds or watches it, so their price can never change another family's figures.
+     */
+    private void assertOnlyThisFamilyUsesIt(Instrument i) {
+        Long mine = CurrentUser.get().householdId();
+        Integer ours = jdbc.queryForObject("""
+                select count(*) from ledger_transactions t join family_members m on m.id = t.family_member_id
+                where t.instrument_id = ? and t.status = 'ACTIVE' and m.household_id = ?""", Integer.class, i.getId(), mine);
+        if (ours == null || ours == 0) {
+            throw new BusinessRuleException("MANUAL_PRICE_NOT_HELD", "Your family has no transactions in " + i.getName() + ", so you cannot set its price");
+        }
+        Integer others = jdbc.queryForObject("""
+                select (select count(*) from ledger_transactions t join family_members m on m.id = t.family_member_id
+                        where t.instrument_id = ? and t.status = 'ACTIVE' and m.household_id <> ?)
+                     + (select count(*) from watchlist_items w join watchlists l on l.id = w.watchlist_id join users u on u.id = l.user_id
+                        where w.instrument_id = ? and u.household_id <> ?)""", Integer.class, i.getId(), mine, i.getId(), mine);
+        if (others != null && others > 0) {
+            throw new BusinessRuleException("MANUAL_PRICE_SHARED",
+                    i.getName() + " is also used by another family on this app, so only the person who runs the app can set its price");
+        }
     }
 
     private PriceView view(MarketPrice p) {

@@ -174,7 +174,9 @@ public class DemergerReviewService {
         if (exDate.isAfter(LocalDate.now())) throw new BusinessRuleException("FUTURE_DATE", "The demerger date cannot be in the future");
         List<Long> childIds = req.childInstrumentIds().stream().distinct().toList();
         if (childIds.contains(parent)) throw new BusinessRuleException("SAME_INSTRUMENT", "The parent cannot also be one of the new companies");
-        Instrument parentInstrument = instruments.findById(parent).orElseThrow(() -> new BusinessRuleException("NOT_FOUND", "Parent instrument not found"));
+        Long household = com.familywealth.auth.security.CurrentUser.get().householdId();
+        Instrument parentInstrument = instruments.findVisible(parent, household).orElseThrow(() -> new BusinessRuleException("NOT_FOUND", "Parent instrument not found"));
+        for (Long c : childIds) instruments.findVisible(c, household).orElseThrow(() -> new BusinessRuleException("NOT_FOUND", "New company instrument not found"));
         if (parentInstrument.getAssetType().isMutualFund()) throw new BusinessRuleException("TYPE_NOT_ALLOWED_FOR_ASSET", "Demergers apply to listed securities");
 
         // ---- the placeholder purchases, per new company

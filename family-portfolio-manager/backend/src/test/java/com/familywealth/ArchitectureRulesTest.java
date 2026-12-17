@@ -58,7 +58,7 @@ class ArchitectureRulesTest {
     /** TEST 6: valuation and analytics only see normalised prices, never a particular provider. */
     @Test
     void calculationsDoNotDependOnMarketDataProviders() {
-        List<String> calc = List.of("holdings/", "analytics/", "snapshot/", "reports/", "networth/", "sip/", "watchlist/", "notification/", "transaction/");
+        List<String> calc = List.of("holdings/", "analytics/", "snapshot/", "reports/", "networth/", "sip/", "watchlist/", "notification/", "transaction/", "topup/", "insights/");
         List<String> offenders = SOURCES.entrySet().stream()
                 .filter(e -> calc.stream().anyMatch(e.getKey()::startsWith))
                 .filter(e -> e.getValue().contains("com.familywealth.marketdata.provider")
@@ -74,7 +74,9 @@ class ArchitectureRulesTest {
                 "analytics/engine/XirrCalculator.java",   // root-finding for a rate; inputs and outputs are BigDecimal
                 "analytics/engine/CagrCalculator.java",   // fractional power of a ratio, result is a rate
                 "importer/parse/CsvGridReader.java",      // delimiter-detection score
-                "importer/parse/ValueParsers.java");      // Excel date serial number
+                "importer/parse/ValueParsers.java",       // Excel date serial number
+                "insights/goals/GoalMath.java",           // annual → monthly rate (12th root); money stays BigDecimal
+                "insights/risk/RiskMath.java");           // volatility, drawdown, beta: statistics on returns, no money
         Pattern fp = Pattern.compile("\\b(double|float|Double|Float)\\b");
         List<String> offenders = new ArrayList<>();
         SOURCES.forEach((file, src) -> {
@@ -119,6 +121,30 @@ class ArchitectureRulesTest {
             }
         }
         assertThat(offenders).as("secrets in committed .env templates (put them in .env instead)").isEmpty();
+    }
+
+    /**
+     * Several families share one installation. Queries over every member, account or user ignore households, so
+     * only these reviewed files may use them; each one filters what it loads to the caller's household or runs as
+     * system code. Anything new must use a household-scoped query or AccessControlService.
+     */
+    @Test
+    void unscopedQueriesStayInReviewedFiles() {
+        Map<String, Set<String>> allowed = Map.of(
+                "findByDeletedAtIsNullOrderByIdAsc", Set.of(),
+                "findByDeletedAtIsNullOrderByNameAsc", Set.of(
+                        "account/AccountService.java",            // filtered to visible owners
+                        "importer/service/DbReferenceResolver.java"), // filtered to household members
+                "users.findAll()", Set.of(
+                        "notification/NotificationChecks.java",   // system job, each user gets only their own visibility
+                        "household/HouseholdDataService.java"));  // counts platform administrators, reads no data
+        List<String> offenders = new ArrayList<>();
+        SOURCES.forEach((file, src) -> {
+            if (file.contains("/repository/") || file.endsWith("Repository.java")) return;
+            allowed.forEach((call, files) -> { if (src.contains(call) && !files.contains(file)) offenders.add(file + " uses " + call); });
+        });
+        assertThat(offenders).as("unscoped queries outside the reviewed files (use a household-scoped query)").isEmpty();
+        assertThat(SOURCES.get("family/service/AccessControlService.java")).contains("findByHouseholdIdAndDeletedAtIsNullOrderByIdAsc");
     }
 
     /** Never store brokerage passwords, trading passwords or OTPs. */

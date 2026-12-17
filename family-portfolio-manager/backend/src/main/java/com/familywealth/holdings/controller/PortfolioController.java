@@ -20,11 +20,14 @@ public class PortfolioController {
     private final PortfolioValuationService valuation;
     private final HoldingsCalculationService calculation;
     private final FamilyMemberService members;
+    private final com.familywealth.family.service.AccessControlService access;
 
-    public PortfolioController(PortfolioValuationService valuation, HoldingsCalculationService calculation, FamilyMemberService members) {
+    public PortfolioController(PortfolioValuationService valuation, HoldingsCalculationService calculation, FamilyMemberService members,
+                               com.familywealth.family.service.AccessControlService access) {
         this.valuation = valuation;
         this.calculation = calculation;
         this.members = members;
+        this.access = access;
     }
 
     /** Scope: memberIds (individual or custom set), groupId (saved group), or neither (entire visible family). */
@@ -55,13 +58,13 @@ public class PortfolioController {
 
     /** Re-derives every holding from the ledger. */
     @PostMapping("/admin/holdings/rebuild")
-    @PreAuthorize("hasRole('ADMIN')")
+    @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public Map<String, Integer> rebuild() { return Map.of("positionsRebuilt", calculation.rebuildAll()); }
 
     /** Compares stored holdings with a fresh ledger replay. Read-only: never adjusts anything. */
     @GetMapping("/admin/holdings/reconciliation")
     @PreAuthorize("hasRole('ADMIN')")
-    public List<HoldingsCalculationService.Mismatch> reconcile() { return calculation.verifyAll(); }
+    public List<HoldingsCalculationService.Mismatch> reconcile() { return calculation.verify(access.visibleMemberIds()); }
 
     private Collection<Long> scope(List<Long> memberIds, Long groupId) {
         return groupId != null ? members.groupMemberIds(groupId) : memberIds;

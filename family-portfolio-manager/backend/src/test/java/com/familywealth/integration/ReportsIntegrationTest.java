@@ -47,7 +47,7 @@ class ReportsIntegrationTest {
 
     @Test @Order(1)
     void setUp() throws Exception {
-        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin"), 201);
+        call(post("/api/v1/auth/register"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123", "fullName", "Admin", "acceptTerms", true), 201);
         token = call(post("/api/v1/auth/login"), null, Map.of("email", "admin@example.test", "password", "Admin-Pass-123"), 200).get("accessToken").asText();
         member = call(post("/api/v1/family-members"), token, Map.of("fullName", "Self", "relationship", "SELF"), 201).get("id").asLong();
         account = call(post("/api/v1/accounts"), token, Map.of("name", "Broker", "accountType", "DEMAT",

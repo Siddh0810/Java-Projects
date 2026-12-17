@@ -43,7 +43,9 @@ public class FileStorage {
             Files.createDirectories(target.getParent());
             Files.write(target, content, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (IOException e) {
-            throw new UncheckedIOException("Could not store file", e);
+            org.slf4j.LoggerFactory.getLogger(FileStorage.class).error("Could not write {} under {}", key, root, e);
+            throw new com.familywealth.common.exception.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "STORAGE_UNAVAILABLE",
+                    "Files cannot be saved on the server right now (storage is not writable). Nothing was saved; ask the person who runs the app.");
         }
     }
 
@@ -51,9 +53,20 @@ public class FileStorage {
         try {
             return Files.readAllBytes(resolve(key));
         } catch (NoSuchFileException e) {
-            throw new IllegalStateException("Stored file " + key + " is missing from " + root);
+            org.slf4j.LoggerFactory.getLogger(FileStorage.class).error("Stored file {} is missing from {}", key, root);
+            throw new com.familywealth.common.exception.ApiException(org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR, "FILE_MISSING",
+                    "The stored file is missing from the server. The person who runs the app can restore it from a backup.");
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read stored file", e);
+        }
+    }
+
+    /** Removes a stored file permanently (household deletion). A file that is already gone is fine. */
+    public boolean delete(String key) {
+        try {
+            return Files.deleteIfExists(resolve(key));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not delete stored file", e);
         }
     }
 

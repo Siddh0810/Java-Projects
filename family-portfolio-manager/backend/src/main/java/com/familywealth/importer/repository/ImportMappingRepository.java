@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface ImportMappingRepository extends JpaRepository<ImportMapping, Long> {
-    List<ImportMapping> findBySourceCode(String sourceCode);
+    List<ImportMapping> findByHouseholdId(Long householdId);
 
-    List<ImportMapping> findAllByOrderBySourceCodeAscMappingTypeAscSourceValueAsc();
+    List<ImportMapping> findByHouseholdIdOrderBySourceCodeAscMappingTypeAscSourceValueAsc(Long householdId);
 
-    Optional<ImportMapping> findBySourceCodeAndMappingTypeAndSourceValue(String sourceCode, ImportMapping.Type type, String sourceValue);
+    Optional<ImportMapping> findByHouseholdIdAndSourceCodeAndMappingTypeAndSourceValue(Long householdId, String sourceCode, ImportMapping.Type type, String sourceValue);
+
+    Optional<ImportMapping> findByIdAndHouseholdId(Long id, Long householdId);
 }

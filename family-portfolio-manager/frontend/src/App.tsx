@@ -5,7 +5,10 @@ import { useAuth } from './auth/AuthContext';
 import { Layout } from './components/Layout';
 import { Loading } from './components/States';
 import { buildTheme } from './theme';
-import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage } from './pages/AuthPages';
+import { LoginPage, RegisterPage, ForgotPasswordPage, ResetPasswordPage, JoinPage } from './pages/AuthPages';
+import TermsPage from './pages/TermsPage';
+import FamiliesPage from './pages/platform/FamiliesPage';
+import HealthPage from './pages/platform/HealthPage';
 import DashboardPage from './pages/DashboardPage';
 import FamilyPage from './pages/FamilyPage';
 import AccountsPage from './pages/AccountsPage';
@@ -17,6 +20,8 @@ import AnalyticsPage from './pages/AnalyticsPage';
 import DividendsPage from './pages/DividendsPage';
 import ReportsPage from './pages/ReportsPage';
 import SipPage from './pages/SipPage';
+import LumpsumPage from './pages/LumpsumPage';
+import InsightsPage from './pages/insights/InsightsPage';
 import NetWorthPage from './pages/NetWorthPage';
 import WatchlistPage from './pages/WatchlistPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -39,12 +44,13 @@ function readMode(): PaletteMode {
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
-function RequireAuth({ children, admin }: { children: JSX.Element; admin?: boolean }) {
-  const { user, loading, isAdmin } = useAuth();
+function RequireAuth({ children, admin, platform }: { children: JSX.Element; admin?: boolean; platform?: boolean }) {
+  const { user, loading, isAdmin, isPlatformAdmin } = useAuth();
   const location = useLocation();
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
   if (admin && !isAdmin) return <Navigate to="/" replace />;
+  if (platform && !isPlatformAdmin) return <Navigate to="/" replace />;
   return children;
 }
 
@@ -67,6 +73,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/join/:token" element={<JoinPage />} />
+          <Route path="/terms" element={<TermsPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route element={<RequireAuth><Layout /></RequireAuth>}>
@@ -82,14 +90,18 @@ export default function App() {
             <Route path="dividends" element={<DividendsPage />} />
             <Route path="reports" element={<ReportsPage />} />
             <Route path="sips" element={<SipPage />} />
+            <Route path="lumpsum" element={<LumpsumPage />} />
+            <Route path="insights/:tab?" element={<InsightsPage />} />
             <Route path="net-worth" element={<NetWorthPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="admin/users" element={<RequireAuth admin><UsersPage /></RequireAuth>} />
-            <Route path="admin/market-data" element={<RequireAuth admin><MarketDataPage /></RequireAuth>} />
+            <Route path="admin/market-data" element={<RequireAuth platform><MarketDataPage /></RequireAuth>} />
             <Route path="admin/prices" element={<RequireAuth admin><ManualPricesPage /></RequireAuth>} />
+            <Route path="platform/families" element={<RequireAuth platform><FamiliesPage /></RequireAuth>} />
+            <Route path="platform/health" element={<RequireAuth platform><HealthPage /></RequireAuth>} />
             <Route path="admin/reconciliation" element={<RequireAuth admin><ReconciliationPage /></RequireAuth>} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

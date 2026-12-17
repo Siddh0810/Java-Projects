@@ -1,8 +1,25 @@
 // Mirrors backend DTOs. Money/quantities arrive as JSON numbers serialized from BigDecimal; they are
 // only ever displayed here, never used for financial calculations (those happen on the server).
-export type Role = 'ADMIN' | 'FAMILY_MEMBER' | 'READ_ONLY';
+export type Role = 'ADMIN' | 'FAMILY_MEMBER' | 'READ_ONLY' | 'PLATFORM_ADMIN';
+
+/** The signed-in user's family space. */
+export interface Household { id: number; name: string; createdAt: string; members: number; users: number }
+/** What the platform administrator sees about a family: names, sizes and dates only. */
+export interface HouseholdSummary { id: number; name: string; createdAt: string; members: number; users: number; lastSignIn?: string }
+export type InviteStatus = 'OPEN' | 'USED' | 'REVOKED' | 'EXPIRED';
+export interface Invite { id: number; note?: string; createdAt: string; expiresAt: string; usedAt?: string; householdId?: number; revokedAt?: string; status: InviteStatus }
+export interface CreatedInvite { invite: Invite; token: string; link: string }
+export type SignupMode = 'OPEN' | 'INVITE_ONLY';
+export interface SignupSetting { mode: SignupMode; fromEnvironment: boolean }
+export interface RegistrationStatus { registrationOpen: boolean; bootstrapRequired: boolean; inviteRequired: boolean }
 export interface UserView { id: number; email: string; fullName: string; roles: Role[]; linkedMemberId?: number; enabled: boolean }
-export interface TokenResponse { accessToken: string; tokenType: string; expiresIn: number; user: UserView }
+export interface TokenResponse {
+  accessToken: string; tokenType: string; expiresIn: number; user: UserView;
+  /** Seconds without activity before the app signs out. */
+  sessionIdleSeconds?: number;
+  /** When this sign-in ends however active the user is (ISO time). */
+  sessionExpiresAt?: string;
+}
 
 export const RELATIONSHIPS = ['SELF', 'SPOUSE', 'FATHER', 'MOTHER', 'SON', 'DAUGHTER', 'BROTHER', 'SISTER', 'GRANDFATHER', 'GRANDMOTHER', 'HUF', 'OTHER'] as const;
 export type Relationship = (typeof RELATIONSHIPS)[number];
@@ -23,6 +40,8 @@ export const MF_CATEGORIES = ['LARGE_CAP', 'MID_CAP', 'SMALL_CAP', 'FLEXI_CAP', 
 export interface Instrument {
   id: number; assetType: AssetType; name: string; symbol?: string; exchange?: string; isin?: string; schemeCode?: string; amc?: string;
   fundCategory?: string; planType?: string; optionType?: string; sector?: string; marketCapBucket?: string; currency: string; active: boolean; providerSymbol?: string;
+  /** Only this family sees it: added without an exchange symbol, scheme code or ISIN. */
+  privateToFamily?: boolean;
 }
 
 export const SECURITY_TXN_TYPES = ['BUY', 'SELL', 'DIVIDEND', 'STOCK_SPLIT', 'BONUS_SHARES', 'RIGHTS_ISSUE', 'TRANSFER_IN', 'TRANSFER_OUT', 'CHARGES', 'OTHER_ADJUSTMENT'] as const;
@@ -237,7 +256,7 @@ export interface WatchItem {
 export interface WatchlistView { id: number; name: string; notes?: string; activeAlerts: number; items: WatchItem[] }
 export interface WatchlistOverview { watchlists: WatchlistView[]; notes: string[] }
 export type NotificationType = 'PRICE_ALERT' | 'STOCK_MOVEMENT' | 'PORTFOLIO_MOVEMENT' | 'DAILY_SUMMARY' | 'NAV_UPDATE' | 'UPCOMING_SIP'
-  | 'MISSING_MARKET_DATA' | 'PROVIDER_FAILURE' | 'IMPORT_COMPLETED';
+  | 'MISSING_MARKET_DATA' | 'PROVIDER_FAILURE' | 'IMPORT_COMPLETED' | 'TOPUP_SIGNAL';
 export interface AppNotification { id: number; type: NotificationType; title: string; body?: string; link?: string; createdAt: string; readAt?: string; emailed: boolean }
 export interface NotificationPreference {
   type: NotificationType; label: string; description: string; inApp: boolean; email: boolean; threshold?: number; thresholdUnit?: string; defaultThreshold?: number;
@@ -255,3 +274,81 @@ export interface DocumentView {
   sizeBytes: number; sha256: string; uploadedAt: string; canEdit: boolean;
 }
 export interface DocumentStatus { available: boolean; problem?: string; maxFileBytes: number; allowedTypes: string[] }
+
+// ---- Lumpsum Check (index-fund top-up signals) ----
+export type TrackedIndex = 'NIFTY_50' | 'SENSEX' | 'NIFTY_BANK';
+export type TopupStatus = 'OK' | 'OLD' | 'NOT_TODAY' | 'MISSING' | 'NOT_CONFIGURED';
+export interface TopupSignal {
+  ruleId: number; fundId: number; fundName: string; referenceKind: 'INDEX' | 'ETF'; indexCode?: TrackedIndex; etfId?: number;
+  referenceLabel: string; dropPct: number; active: boolean; changePct?: number; lastPrice?: number; quotedAt?: string;
+  status: TopupStatus; meetsRule: boolean; note?: string;
+}
+export interface TopupOverview {
+  pricesConfigured: boolean; problem?: string; today: string; signals: TopupSignal[];
+  indices: { code: TrackedIndex; label: string }[]; notes: string[];
+}
+
+// ---- Insights ----
+export interface Disclosure { id: number; instrumentId: number; fundName: string; asOf: string; fileName: string; lines: number; totalWeight: number; uploadedAt: string; stale: boolean }
+export interface DisclosureUpload { disclosure: Disclosure; warnings: string[] }
+export interface ExposureRow { key: string; name: string; isin?: string; sector?: string; value: number; pctOfLookedThrough: number; sources: { via: string; value: number }[] }
+export interface ExposureView {
+  asOf: string; coveragePct?: number; notes: string[];
+  result: { lookedThroughValue: number; totalValue: number; exposures: ExposureRow[]; sectors: { sector: string; value: number; pct: number }[];
+    notLookedThrough: { instrumentId: number; name: string; value: number; reason: string }[] };
+}
+export interface OverlapView {
+  funds: Disclosure[]; notes: string[];
+  pairs: { fundA: number; nameA: string; fundB: number; nameB: string; overlap: { overlapPct: number; commonHoldings: number; top: { name: string; weightA: number; weightB: number }[] } }[];
+}
+
+export interface TaxResult {
+  realizedEquityLtcg: number; realizedEquityStcg: number; realizedOtherGains: number; exemption: number; exemptionLeft: number;
+  suggestions: { holdingId: number; name: string; units: number; saleValue: number; gain: number; lots: number; note?: string }[];
+  harvestedGain: number; taxAvoidedUpTo: number; longTermGainAvailable: number;
+  losses: { holdingId: number; name: string; loss: number; firstLotTerm: string }[]; lossesAvailable: number; flags: string[];
+}
+export interface TaxView { financialYear: string; asOf: string; members: { memberId: number; memberName: string; result: TaxResult }[]; notes: string[] }
+
+export const ASSET_CLASSES = ['EQUITY', 'DEBT', 'HYBRID', 'GOLD', 'REAL_ESTATE', 'CASH', 'OTHER'] as const;
+export type AssetClass = (typeof ASSET_CLASSES)[number];
+export interface AllocationTarget { assetClass: AssetClass; targetPct: number; bandPct: number }
+export interface AllocationRow {
+  assetClass: AssetClass; value: number; pct: number; targetPct?: number; bandPct?: number; driftPct?: number;
+  status: 'IN_BAND' | 'OVER' | 'UNDER' | 'NO_TARGET'; toTarget?: number; fromNewMoney?: number;
+}
+export interface AllocationView {
+  plan: { total: number; newMoney: number; rows: AllocationRow[]; rebalanceNeeded: boolean };
+  targets: AllocationTarget[]; contents: Partial<Record<AssetClass, string[]>>; notes: string[];
+}
+
+export interface FundCost {
+  instrumentId: number; name: string; plan: 'DIRECT' | 'REGULAR' | 'UNKNOWN'; value: number; expenseRatioPct?: number; directExpenseRatioPct?: number;
+  annualCost?: number; extraPerYear?: number; extraOverYears?: number;
+}
+export interface CostView {
+  funds: FundCost[]; totalValue: number; totalAnnualCost: number; weightedTerPct?: number; regularValue: number; extraOverYears: number; years: number;
+  assumedReturnPct: number; missingTer: number; notes: string[];
+}
+
+export type GoalLinkKind = 'HOLDING' | 'NET_WORTH' | 'SIP';
+export interface GoalLink { kind: GoalLinkKind; refId: number; label: string; sharePct: number; value?: number; monthly?: number; note?: string }
+export interface GoalProjection {
+  months: number; targetFuture: number; corpus: number; projected: number; shortfall: number; extraMonthlySip: number; lumpsumToday: number;
+  fundedPct: number; status: 'ON_TRACK' | 'BEHIND' | 'DUE' | 'NO_INVESTMENTS';
+}
+export interface Goal {
+  id: number; name: string; targetAmount: number; targetDate: string; inflationPct: number; expectedReturnPct: number; notes?: string;
+  links: GoalLink[]; projection: GoalProjection;
+}
+export interface GoalsOverview { goals: Goal[]; notes: string[] }
+
+export interface RiskMetrics {
+  from?: string; to?: string; points: number; return1yPct?: number; cagr3yPct?: number; volatility1yPct?: number; maxDrawdown1yPct?: number;
+  drawdownPeak?: string; drawdownTrough?: string; rolling1y?: { periods: number; minPct: number; medianPct: number; maxPct: number; positivePct: number };
+  beta1y?: number; reliable: boolean; note?: string;
+}
+export interface RiskView {
+  benchmarkName?: string; benchmark?: RiskMetrics; weightedReturn1yPct?: number; weightedCoveragePct?: number; notes: string[];
+  holdings: { instrumentId: number; name: string; value: number; weightPct: number; metrics: RiskMetrics; excess1yPct?: number }[];
+}

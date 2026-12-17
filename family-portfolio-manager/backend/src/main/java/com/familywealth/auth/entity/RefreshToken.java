@@ -30,10 +30,15 @@ public class RefreshToken {
     private String userAgent;
     @Column(name = "ip_address")
     private String ipAddress;
+    /** When the user signed in; carried over every rotation so the whole session has a maximum age. */
+    @Column(name = "session_started_at", nullable = false, updatable = false)
+    private Instant sessionStartedAt;
 
     protected RefreshToken() {}
 
-    public RefreshToken(Long userId, String tokenHash, UUID familyId, Instant expiresAt, String userAgent, String ipAddress) {
+    public RefreshToken(Long userId, String tokenHash, UUID familyId, Instant expiresAt, String userAgent, String ipAddress,
+                        Instant sessionStartedAt) {
+        this.sessionStartedAt = sessionStartedAt;
         this.userId = userId;
         this.tokenHash = tokenHash;
         this.familyId = familyId;
@@ -48,6 +53,8 @@ public class RefreshToken {
     public UUID getFamilyId() { return familyId; }
     public Instant getExpiresAt() { return expiresAt; }
     public Instant getRevokedAt() { return revokedAt; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getSessionStartedAt() { return sessionStartedAt; }
     public void revoke(String replacedBy) { this.revokedAt = Instant.now(); this.replacedByHash = replacedBy; }
     public boolean isActive() { return revokedAt == null && expiresAt.isAfter(Instant.now()); }
 }

@@ -64,6 +64,7 @@ public class AccountService {
     public AccountView update(Long id, AccountRequest req) {
         access.assertAdmin();
         InvestmentAccount a = load(id);
+        assertVisible(a);   // another household's account is out of reach even for an administrator
         var before = view(a);
         Set<Long> newOwners = req.owners().stream().map(OwnerDto::familyMemberId).collect(Collectors.toSet());
         // An owner with ledger history in this account cannot be removed (it would orphan their transactions).
@@ -82,6 +83,7 @@ public class AccountService {
     public void delete(Long id) {
         access.assertAdmin();
         InvestmentAccount a = load(id);
+        assertVisible(a);   // another household's account is out of reach even for an administrator
         if (countActive(id, null) > 0) {
             throw new BusinessRuleException("ACCOUNT_HAS_TRANSACTIONS", "This account has active transactions and cannot be deleted. Close it instead.");
         }

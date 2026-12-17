@@ -30,11 +30,12 @@ public final class InstrumentDtos {
 
     public record InstrumentView(Long id, AssetType assetType, String name, String symbol, String exchange, String isin,
                                  String schemeCode, String amc, String fundCategory, String planType, String optionType,
-                                 String sector, String marketCapBucket, String currency, boolean active, String providerSymbol) {
+                                 String sector, String marketCapBucket, String currency, boolean active, String providerSymbol,
+                                 /** Only this family sees it (added without a market identifier). */ boolean privateToFamily) {
         public static InstrumentView of(Instrument i) {
             return new InstrumentView(i.getId(), i.getAssetType(), i.getName(), i.getSymbol(), i.getExchange(), i.getIsin(),
                     i.getSchemeCode(), i.getAmc(), i.getFundCategory(), i.getPlanType(), i.getOptionType(), i.getSector(),
-                    i.getMarketCapBucket(), i.getCurrency(), i.isActive(), i.getProviderSymbol());
+                    i.getMarketCapBucket(), i.getCurrency(), i.isActive(), i.getProviderSymbol(), i.getHouseholdId() != null);
         }
     }
 }

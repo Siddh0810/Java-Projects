@@ -16,6 +16,9 @@ public class ImportMapping {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
+    @Column(name = "household_id", nullable = false)
+    private Long householdId;
     @Column(name = "source_code", nullable = false)
     private String sourceCode;
     @Enumerated(EnumType.STRING)
@@ -56,4 +59,6 @@ public class ImportMapping {
     public String getTargetValue() { return targetValue; }
     public Instant getCreatedAt() { return createdAt; }
     public Long getCreatedBy() { return createdBy; }
+    public Long getHouseholdId() { return householdId; }
+    public void setHouseholdId(Long householdId) { this.householdId = householdId; }
 }

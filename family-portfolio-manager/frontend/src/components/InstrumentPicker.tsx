@@ -3,18 +3,20 @@ import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import type { Instrument, Page } from '../api/types';
 
-export function InstrumentPicker({ value, onChange, label = 'Investment', error, helperText, disabled }: {
+export function InstrumentPicker({ value, onChange, label = 'Investment', error, helperText, disabled, allow }: {
   value: Instrument | null; onChange: (i: Instrument | null) => void; label?: string; error?: boolean; helperText?: string; disabled?: boolean;
+  /** Only offer these asset types (e.g. funds and ETFs). */
+  allow?: Instrument['assetType'][];
 }) {
   const [input, setInput] = useState('');
   const [options, setOptions] = useState<Instrument[]>([]);
   useEffect(() => {
     const t = setTimeout(() => {
       api.get<Page<Instrument>>('/instruments', { params: { q: input || undefined, size: 20 } })
-        .then((r) => setOptions(r.data.content)).catch(() => setOptions([]));
+        .then((r) => setOptions(allow ? r.data.content.filter((i) => allow.includes(i.assetType)) : r.data.content)).catch(() => setOptions([]));
     }, 250);
     return () => clearTimeout(t);
-  }, [input]);
+  }, [input]); // `allow` is a fixed list per picker
   return (
     <Autocomplete
       options={value && !options.some((o) => o.id === value.id) ? [value, ...options] : options}

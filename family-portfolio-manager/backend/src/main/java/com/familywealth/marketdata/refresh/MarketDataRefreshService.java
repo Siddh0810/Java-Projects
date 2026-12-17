@@ -432,11 +432,17 @@ public class MarketDataRefreshService {
                 runs.findByStatusAndHeartbeatAtBefore(MarketDataRun.Status.RUNNING, Instant.now().minus(Duration.ofMinutes(10)))
                         .forEach(MarketDataRun::abandon);
                 runs.flush();
+                // The usual case: say so without tripping the database's one-running-run rule (which logs an error).
+                if (runs.existsByStatus(MarketDataRun.Status.RUNNING)) throw busy();
                 return runs.saveAndFlush(new MarketDataRun(type, trigger, user));
             });
         } catch (DataIntegrityViolationException e) {
-            throw new ConflictException("REFRESH_IN_PROGRESS", "Another market data refresh is running. Try again in a few minutes.");
+            throw busy();   // two refreshes started at the same instant: the database rule still decides
         }
+    }
+
+    private static ConflictException busy() {
+        return new ConflictException("REFRESH_IN_PROGRESS", "Another market data refresh is running. Try again in a few minutes.");
     }
 
     private MarketDataRun finish(MarketDataRun run, Tally t) {
