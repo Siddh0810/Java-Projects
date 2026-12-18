@@ -30,7 +30,11 @@ public final class ImportDtos {
             @Size(max = 40) @Pattern(regexp = "^[dMyu/.\\- ]*$", message = "Use letters d, M, y and separators, e.g. dd/MM/yyyy") String dateFormat,
             @Size(max = 10) String defaultExchange,
             @Size(max = 100) String sheetName,
-            LocalDate statementDate) {}
+            LocalDate statementDate,
+            /** Opens a password-protected PDF statement once; never stored or logged. */
+            @Size(max = 100) String pdfPassword) {
+        @Override public String toString() { return "UploadRequest[preset=" + preset + ", pdfPassword=" + (pdfPassword == null ? "none" : "***") + "]"; }
+    }
 
     /** Change how an uploaded file is read and validate it again. Null fields keep their current value. */
     public record ReconfigureRequest(

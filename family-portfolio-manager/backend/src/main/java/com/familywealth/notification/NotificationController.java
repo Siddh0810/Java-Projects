@@ -16,10 +16,12 @@ import java.util.Map;
 public class NotificationController {
     private final NotificationService service;
     private final NotificationChecks checks;
+    private final com.familywealth.insights.InsightAlerts insightAlerts;
 
-    public NotificationController(NotificationService service, NotificationChecks checks) {
+    public NotificationController(NotificationService service, NotificationChecks checks, com.familywealth.insights.InsightAlerts insightAlerts) {
         this.service = service;
         this.checks = checks;
+        this.insightAlerts = insightAlerts;
     }
 
     @Operation(summary = "Latest notifications (newest first) and the unread count; optionally one type")
@@ -54,6 +56,7 @@ public class NotificationController {
     @PostMapping("/run-checks")
     @PreAuthorize("hasRole('PLATFORM_ADMIN')")
     public Map<String, NotificationChecks.Counts> runChecks() {
-        return Map.of("endOfDay", checks.endOfDay(), "sipReminders", checks.sipReminders());
+        var i = insightAlerts.run(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata")));
+        return Map.of("endOfDay", checks.endOfDay(), "sipReminders", checks.sipReminders(), "insights", new NotificationChecks.Counts(i.users(), i.created()));
     }
 }

@@ -299,7 +299,7 @@ public class NotificationChecks {
     }
 
     /** Rupees with Indian digit grouping (12,34,568), which java.text cannot produce. */
-    static String money(BigDecimal v, int maxDecimals) {
+    public static String money(BigDecimal v, int maxDecimals) {
         int scale = maxDecimals == 0 ? 0 : Math.min(Math.max(v.stripTrailingZeros().scale(), 2), maxDecimals);
         String plain = v.abs().setScale(scale, RoundingMode.HALF_UP).toPlainString();
         int dot = plain.indexOf('.');

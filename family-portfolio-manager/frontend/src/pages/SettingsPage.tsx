@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useColorMode } from '../App';
 import { PageHeader } from '../components/PageHeader';
 import { FamilyDataCard } from '../components/FamilyDataCard';
+import { TwoFactorCard } from '../components/TwoFactor';
 import { passwordSchema } from './AuthPages';
 
 const schema = z.object({ currentPassword: z.string().min(1, 'Required'), newPassword: passwordSchema, confirm: z.string() })
@@ -36,6 +37,7 @@ export default function SettingsPage() {
           </Stack>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{user?.email}</Typography>
         </CardContent></Card>
+        <TwoFactorCard />
         <FamilyDataCard />
         <Card><CardContent>
           <Typography variant="h6" gutterBottom>Appearance</Typography>

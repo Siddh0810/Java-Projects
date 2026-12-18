@@ -47,7 +47,17 @@ public final class AuthDtos {
 
     public record UpdateProfileRequest(@NotBlank @Size(max = 150) String fullName) {}
 
-    public record UserView(Long id, String email, String fullName, Set<Role> roles, Long linkedMemberId, boolean enabled) {}
+    public record UserView(Long id, String email, String fullName, Set<Role> roles, Long linkedMemberId, boolean enabled,
+                           /** Signs in with a code from an authenticator app as well as the password. */ boolean twoFactorEnabled,
+                           /** The family requires two-step sign-in (so until it is on, only setting it up is allowed). */ boolean twoFactorRequired,
+                           /** Has finished or skipped the first-time tour. */ boolean tourCompleted) {}
+
+    public record TourRequest(boolean completed) {}
+
+    /** Password was right; a code is needed. The challenge is exchanged for a session at /auth/login/verify. */
+    public record TwoFactorChallenge(boolean twoFactorRequired, String challenge, long expiresIn) {}
+
+    public record VerifyCodeRequest(@NotBlank @Size(max = 200) String challenge, @NotBlank @Size(max = 20) String code) {}
 
     /** The refresh token is never returned in the body; it is set as an HttpOnly cookie. */
     public record TokenResponse(String accessToken, String tokenType, long expiresIn, UserView user,

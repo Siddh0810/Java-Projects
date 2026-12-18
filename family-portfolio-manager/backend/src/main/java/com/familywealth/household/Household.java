@@ -16,6 +16,12 @@ public class Household extends Auditable {
     private String name;
     @Column(name = "terms_accepted_at")
     private Instant termsAcceptedAt;
+    /** Everyone in this family must use two-step sign-in. */
+    @Column(name = "require_two_factor", nullable = false)
+    private boolean requireTwoFactor;
+
+    public boolean isRequireTwoFactor() { return requireTwoFactor; }
+    public void setRequireTwoFactor(boolean r) { requireTwoFactor = r; }
 
     protected Household() {}
 

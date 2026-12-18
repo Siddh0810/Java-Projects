@@ -30,15 +30,48 @@ function Shell({ title, children }: { title: string; children: React.ReactNode }
 const loginSchema = z.object({ email: z.string().trim().email('Enter a valid email'), password: z.string().min(1, 'Required') });
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, verifyCode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [signedOut] = useState(peekSignOutReason);
   useEffect(() => { clearSignOutReason(); }, []);   // shown once: a later visit to this page starts clean
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<z.infer<typeof loginSchema>>({ resolver: zodResolver(loginSchema) });
   if (user) return <Navigate to="/" replace />;
   const from = (location.state as { from?: { pathname: string } })?.from?.pathname ?? '/';
+  if (challenge) return (
+    <Shell title="Enter your code">
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <Stack component="form" spacing={2} noValidate onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null); setChecking(true);
+        try { await verifyCode(challenge, code); navigate(from, { replace: true }); }
+        catch (err) {
+          const expired = (err as { response?: { data?: { code?: string } } })?.response?.data?.code === 'TWO_FACTOR_EXPIRED';
+          if (expired) { setChallenge(null); setCode(''); }
+          setError(errorMessage(err));
+        } finally { setChecking(false); }
+      }}>
+        <Typography color="text.secondary">
+          {useRecovery ? 'Enter one of your recovery codes. Each one works once.' : 'Open your authenticator app and enter the 6-digit code for Family Wealth.'}
+        </Typography>
+        <TextField autoFocus label={useRecovery ? 'Recovery code' : '6-digit code'} value={code}
+                   onChange={(e) => setCode(useRecovery ? e.target.value.toUpperCase() : e.target.value.replace(/\D/g, '').slice(0, 6))}
+                   inputProps={{ inputMode: useRecovery ? 'text' : 'numeric', autoComplete: 'one-time-code' }} />
+        <Button type="submit" variant="contained" size="large" disabled={checking || (useRecovery ? code.length < 12 : code.length !== 6)}>Verify</Button>
+        <Stack direction="row" justifyContent="space-between">
+          <Link component="button" type="button" onClick={() => { setUseRecovery(!useRecovery); setCode(''); setError(null); }}>
+            {useRecovery ? 'Use the app code instead' : 'Lost your phone? Use a recovery code'}
+          </Link>
+          <Link component="button" type="button" onClick={() => { setChallenge(null); setCode(''); setError(null); }}>Start again</Link>
+        </Stack>
+      </Stack>
+    </Shell>
+  );
   return (
     <Shell title="Sign in">
       {signedOut === 'idle' && <Alert severity="info" sx={{ mb: 2 }}>You were signed out after a period of inactivity, to keep your family's data safe.</Alert>}
@@ -47,7 +80,10 @@ export function LoginPage() {
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
       <Stack component="form" spacing={2} noValidate onSubmit={handleSubmit(async (v) => {
         setError(null);
-        try { await login(v.email, v.password); navigate(from, { replace: true }); } catch (e) { setError(errorMessage(e)); }
+        try {
+          const r = await login(v.email, v.password);
+          if (r.challenge) { setChallenge(r.challenge); setCode(''); setUseRecovery(false); } else navigate(from, { replace: true });
+        } catch (e) { setError(errorMessage(e)); }
       })}>
         <TextField label="Email" type="email" autoComplete="email" {...register('email')} error={!!errors.email} helperText={errors.email?.message} />
         <TextField label="Password" type="password" autoComplete="current-password" {...register('password')} error={!!errors.password} helperText={errors.password?.message} />

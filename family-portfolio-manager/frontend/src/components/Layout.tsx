@@ -31,12 +31,15 @@ import SavingsIcon from '@mui/icons-material/SavingsOutlined';
 import FamiliesIcon from '@mui/icons-material/Diversity3Outlined';
 import HealthIcon from '@mui/icons-material/MonitorHeartOutlined';
 import LightbulbIcon from '@mui/icons-material/LightbulbOutlined';
+import EmergencyIcon from '@mui/icons-material/HealthAndSafetyOutlined';
+import PlannerIcon from '@mui/icons-material/CalculateOutlined';
 import { ReactNode, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useColorMode } from '../App';
 import { NotificationBell } from './NotificationBell';
 import { SessionGuard } from './SessionGuard';
+import { useTour } from './Tour';
 
 const DRAWER = 248;
 
@@ -59,6 +62,7 @@ const NAV: NavItem[] = [
   { label: 'Watchlist', to: '/watchlist', icon: <VisibilityIcon /> },
   { label: 'Analytics', to: '/analytics', icon: <InsightsIcon /> },
   { label: 'Insights', to: '/insights', icon: <LightbulbIcon /> },
+  { label: 'Planners', to: '/planners', icon: <PlannerIcon /> },
   { label: 'Net Worth', to: '/net-worth', icon: <AccountBalanceIcon /> },
   { label: 'Reports', to: '/reports', icon: <DescriptionIcon /> },
   { label: 'Documents', to: '/documents', icon: <FolderIcon /> },
@@ -68,6 +72,7 @@ const NAV: NavItem[] = [
 /** Running one family: its people, access and checks. */
 const FAMILY_ADMIN_NAV: NavItem[] = [
   { label: 'Users & Access', to: '/admin/users', icon: <AdminIcon /> },
+  { label: 'Emergency file', to: '/emergency', icon: <EmergencyIcon /> },
   { label: 'Reconciliation', to: '/admin/reconciliation', icon: <RuleIcon /> },
   { label: 'Manual Prices', to: '/admin/prices', icon: <PriceIcon /> },
 ];
@@ -87,13 +92,14 @@ export function Layout() {
   const [menu, setMenu] = useState<HTMLElement | null>(null);
   const { user, isAdmin, isPlatformAdmin, canWrite, household, logout } = useAuth();
   const { mode, toggle } = useColorMode();
+  const tour = useTour();
   const location = useLocation();
   const navigate = useNavigate();
 
   const renderItem = (item: NavItem) => {
     const selected = item.to === '/' ? location.pathname === '/' : location.pathname.startsWith(item.to);
     return (
-      <ListItemButton key={item.to} component={RouterLink} to={item.to} selected={selected} disabled={!!item.phase}
+      <ListItemButton key={item.to} component={RouterLink} to={item.to} selected={selected} disabled={!!item.phase} data-tour={item.to}
                       onClick={() => setOpen(false)} sx={{ borderRadius: 2, mx: 1, my: 0.25 }}>
         <ListItemIcon sx={{ minWidth: 36 }}>{item.icon}</ListItemIcon>
         <ListItemText primary={item.label} primaryTypographyProps={{ fontSize: 14 }} />
@@ -140,6 +146,8 @@ export function Layout() {
           <Menu anchorEl={menu} open={!!menu} onClose={() => setMenu(null)}>
             <MenuItem disabled>{user?.fullName} · {user?.roles.map((r) => r.toLowerCase().replace(/_/g, ' ')).join(', ')}</MenuItem>
             <MenuItem onClick={() => { setMenu(null); navigate('/settings'); }}>Settings</MenuItem>
+            <MenuItem onClick={() => { setMenu(null); navigate('/help'); }}>Help &amp; guide video</MenuItem>
+            <MenuItem onClick={() => { setMenu(null); tour.start(); }}>Take the tour</MenuItem>
             <MenuItem onClick={async () => { setMenu(null); await logout(); navigate('/login'); }}>Log out</MenuItem>
           </Menu>
         </Toolbar>

@@ -69,6 +69,7 @@ public class ImportStagingService {
     private final ImportMappingRepository mappings;
     private final ImportReconciliationResultRepository reconciliation;
     private final FileStorage storage;
+    private final ImportFileVault vault;
     private final AccessControlService access;
     private final FamilyMemberRepository members;
     private final InvestmentAccountRepository accounts;
@@ -85,7 +86,7 @@ public class ImportStagingService {
     public ImportStagingService(ImportJobRepository jobs, ImportFileRepository files, ImportRecordRepository records,
                                 ImportErrorRepository errors, ImportWarningRepository warnings,
                                 ImportDuplicateCandidateRepository duplicates, ImportMappingRepository mappings,
-                                ImportReconciliationResultRepository reconciliation, FileStorage storage, AccessControlService access,
+                                ImportReconciliationResultRepository reconciliation, FileStorage storage, ImportFileVault vault, AccessControlService access,
                                 FamilyMemberRepository members, InvestmentAccountRepository accounts, InstrumentRepository instruments,
                                 LedgerTransactionRepository ledger, TransactionValidator validator, Validator beanValidator,
                                 HoldingsCalculationService holdings, AuditService audit, ObjectMapper json, AppProperties props,
@@ -99,6 +100,7 @@ public class ImportStagingService {
         this.mappings = mappings;
         this.reconciliation = reconciliation;
         this.storage = storage;
+        this.vault = vault;
         this.access = access;
         this.members = members;
         this.accounts = accounts;
@@ -131,6 +133,18 @@ public class ImportStagingService {
             throw new BusinessRuleException("UNREADABLE_FILE", "The upload could not be read");
         }
         ImportPreset.FileFormat format = detectFormat(bytes);
+        if (format == ImportPreset.FileFormat.PDF && req.preset() != ImportPreset.CAS_PDF) {
+            throw new BusinessRuleException("PDF_NOT_SUPPORTED", "PDF files are read only as a CAMS / KFintech CAS. For other statements, "
+                    + "download the CSV/Excel version from your broker or registrar, or use the import template.");
+        }
+        if (req.preset() == ImportPreset.CAS_PDF) {
+            vault.requireEncryption("A CAS");
+            if (format != ImportPreset.FileFormat.PDF) throw new BusinessRuleException("PDF_REQUIRED", "Choose the CAS PDF that CAMS or KFintech emailed you.");
+            if (req.defaultMemberId() == null || req.defaultAccountId() == null) {
+                throw new BusinessRuleException("CAS_DEFAULTS", "Choose whose statement this is and the mutual fund account to record it in.");
+            }
+            bytes = com.familywealth.importer.report.CasPdfAdapter.unlock(bytes, req.pdfPassword());     // the password is not kept
+        }
         validateDefaults(req.preset(), req.defaultMemberId(), req.defaultAccountId());
 
         ImportJob job = new ImportJob();
@@ -146,7 +160,7 @@ public class ImportStagingService {
         job.setCreatedBy(CurrentUser.idOrNull());
         jobs.saveAndFlush(job);
 
-        String key = storage.store("imports", bytes);
+        String key = vault.store(job.getId(), bytes);
         files.save(new ImportFile(job.getId(), safeName(file.getOriginalFilename()), contentType(format), bytes.length, sha256(bytes), key,
                 CurrentUser.idOrNull()));
         stage(job, bytes, Map.of());
@@ -235,7 +249,7 @@ public class ImportStagingService {
             if (r.getUserDecision() != null) decisions.put(r.getRowNumber(), r.getUserDecision());
         });
         ImportFile file = files.findFirstByImportJobId(job.getId()).orElseThrow(() -> new NotFoundException("Import file for job", job.getId()));
-        stage(job, storage.read(file.getStorageKey()), decisions);
+        stage(job, vault.read(file), decisions);
     }
 
     private void stage(ImportJob job, byte[] bytes, Map<Integer, ImportRecord.Decision> decisions) {
@@ -252,7 +266,7 @@ public class ImportStagingService {
         try {
             RawGrid grid;
             if (job.getPreset().isReport()) {
-                if (job.getFileFormat() == ImportPreset.FileFormat.CSV) {
+                if (job.getFileFormat() == ImportPreset.FileFormat.CSV && job.getPreset() != ImportPreset.CAS_PDF) {
                     throw new ImportParseException("EXCEL_REQUIRED", "Upload the Excel (.xlsx) version of this broker report, not a CSV or PDF.");
                 }
                 ReportAdapter.Result report = reportAdapters.stream().filter(a -> a.preset() == job.getPreset()).findFirst()
@@ -668,10 +682,7 @@ public class ImportStagingService {
     static ImportPreset.FileFormat detectFormat(byte[] b) {
         if (b.length >= 4 && b[0] == 'P' && b[1] == 'K' && b[2] == 3 && b[3] == 4) return ImportPreset.FileFormat.XLSX;
         if (b.length >= 8 && (b[0] & 0xFF) == 0xD0 && (b[1] & 0xFF) == 0xCF && (b[2] & 0xFF) == 0x11 && (b[3] & 0xFF) == 0xE0) return ImportPreset.FileFormat.XLS;
-        if (b.length >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') {
-            throw new BusinessRuleException("PDF_NOT_SUPPORTED", "PDF statements (CAS, contract notes) are not supported yet. "
-                    + "Download the CSV/Excel version from your broker or registrar, or use the import template.");
-        }
+        if (b.length >= 4 && b[0] == '%' && b[1] == 'P' && b[2] == 'D' && b[3] == 'F') return ImportPreset.FileFormat.PDF;
         return ImportPreset.FileFormat.CSV;
     }
 
@@ -680,6 +691,7 @@ public class ImportStagingService {
             case CSV -> "text/csv";
             case XLSX -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             case XLS -> "application/vnd.ms-excel";
+            case PDF -> "application/pdf";
         };
     }
 

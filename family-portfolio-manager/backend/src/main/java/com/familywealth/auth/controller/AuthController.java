@@ -43,9 +43,20 @@ public class AuthController {
         return auth.register(req);
     }
 
+    /** A session (TokenResponse), or for two-step sign-in a {@link TwoFactorChallenge} to answer at /login/verify. */
     @PostMapping("/login")
-    public TokenResponse login(@Valid @RequestBody LoginRequest req, HttpServletRequest http, HttpServletResponse res) {
-        var issued = auth.login(req, http.getRemoteAddr(), http.getHeader(HttpHeaders.USER_AGENT));
+    public Object login(@Valid @RequestBody LoginRequest req, HttpServletRequest http, HttpServletResponse res) {
+        var outcome = auth.login(req, http.getRemoteAddr(), http.getHeader(HttpHeaders.USER_AGENT));
+        if (outcome.challenge() != null) {
+            return new TwoFactorChallenge(true, outcome.challenge(), com.familywealth.auth.twofactor.TwoFactorService.CHALLENGE_SECONDS);
+        }
+        setRefreshCookie(res, outcome.tokens().refreshToken(), untilSessionEnds(outcome.tokens()));
+        return outcome.tokens().response();
+    }
+
+    @PostMapping("/login/verify")
+    public TokenResponse verify(@Valid @RequestBody VerifyCodeRequest req, HttpServletRequest http, HttpServletResponse res) {
+        var issued = auth.verifyCode(req, http.getRemoteAddr(), http.getHeader(HttpHeaders.USER_AGENT));
         setRefreshCookie(res, issued.refreshToken(), untilSessionEnds(issued));
         return issued.response();
     }
@@ -87,6 +98,11 @@ public class AuthController {
     @GetMapping("/me")
     public UserView me() {
         return auth.me(CurrentUser.get().userId());
+    }
+
+    @PutMapping("/me/tour")
+    public UserView tour(@RequestBody TourRequest req) {
+        return auth.setTour(CurrentUser.get().userId(), req.completed());
     }
 
     @PutMapping("/me")

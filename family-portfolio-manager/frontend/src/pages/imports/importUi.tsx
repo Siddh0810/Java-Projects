@@ -51,6 +51,6 @@ export function ReconStatusChip({ status }: { status: ReconciliationStatus }) {
 
 const PRESET: Record<ImportPreset, string> = {
   TEMPLATE: 'Template', ZERODHA_TRADEBOOK: 'Zerodha trade book', NUVAMA_PNL: 'Nuvama P&L report', GROWW_PNL: 'Groww P&L report',
-  CUSTOM: 'Custom spreadsheet', HOLDINGS_STATEMENT: 'Holdings statement',
+  CAS_PDF: 'CAS (mutual funds)', CUSTOM: 'Custom spreadsheet', HOLDINGS_STATEMENT: 'Holdings statement',
 };
 export const presetLabel = (p: ImportPreset) => PRESET[p] ?? p;

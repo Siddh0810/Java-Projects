@@ -38,11 +38,13 @@ public class ImportQueryService {
     private final InvestmentAccountRepository accounts;
     private final AccessControlService access;
     private final FileStorage storage;
+    private final ImportFileVault vault;
 
     public ImportQueryService(ImportStagingService staging, ImportJobRepository jobs, ImportFileRepository files, ImportRecordRepository records,
                               ImportErrorRepository errors, ImportWarningRepository warnings, ImportDuplicateCandidateRepository duplicates,
                               ImportReconciliationResultRepository reconciliation, LedgerTransactionRepository ledger,
-                              FamilyMemberRepository members, InvestmentAccountRepository accounts, AccessControlService access, FileStorage storage) {
+                              FamilyMemberRepository members, InvestmentAccountRepository accounts, AccessControlService access, FileStorage storage,
+                              ImportFileVault vault) {
         this.staging = staging;
         this.jobs = jobs;
         this.files = files;
@@ -56,6 +58,7 @@ public class ImportQueryService {
         this.accounts = accounts;
         this.access = access;
         this.storage = storage;
+        this.vault = vault;
     }
 
     public PageResponse<JobView> list(int page, int size) {
@@ -81,9 +84,10 @@ public class ImportQueryService {
                 .map(f -> new FieldInfo(f, f.templateHeader(), j.getPreset().requiredColumns().contains(f))).toList();
         ImportOptions o = staging.options(j);
         List<String> sheets = List.of();
-        if (detail && file.isPresent() && j.getFileFormat() != ImportPreset.FileFormat.CSV && j.getStatus() != ImportJob.Status.CANCELLED) {
+        boolean excel = j.getFileFormat() == ImportPreset.FileFormat.XLSX || j.getFileFormat() == ImportPreset.FileFormat.XLS;
+        if (detail && file.isPresent() && excel && j.getStatus() != ImportJob.Status.CANCELLED) {
             try {
-                sheets = ExcelGridReader.sheetNames(storage.read(file.get().getStorageKey()));
+                sheets = ExcelGridReader.sheetNames(vault.read(file.get()));
             } catch (RuntimeException e) {
                 sheets = List.of();
             }

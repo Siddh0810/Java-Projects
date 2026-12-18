@@ -31,6 +31,27 @@ public class User extends Auditable {
     private Instant lockedUntil;
     @Column(name = "password_changed_at", nullable = false)
     private Instant passwordChangedAt = Instant.now();
+    /** Authenticator secret, encrypted; set during setup, in use once {@link #totpEnabledAt} is set. */
+    @Column(name = "totp_secret")
+    private byte[] totpSecret;
+    @Column(name = "totp_enabled_at")
+    private Instant totpEnabledAt;
+    /** The last code step accepted: a code is never accepted twice. */
+    @Column(name = "totp_last_step")
+    private Long totpLastStep;
+
+    public byte[] getTotpSecret() { return totpSecret; }
+    public void setTotpSecret(byte[] s) { totpSecret = s; }
+    public Instant getTotpEnabledAt() { return totpEnabledAt; }
+    public void setTotpEnabledAt(Instant t) { totpEnabledAt = t; }
+    public boolean isTwoFactorEnabled() { return totpEnabledAt != null; }
+    public Long getTotpLastStep() { return totpLastStep; }
+    /** When the first-time tour was finished or skipped (null: show it). */
+    @Column(name = "tour_completed_at")
+    private Instant tourCompletedAt;
+    public Instant getTourCompletedAt() { return tourCompletedAt; }
+    public void setTourCompletedAt(Instant t) { tourCompletedAt = t; }
+    public void setTotpLastStep(Long s) { totpLastStep = s; }
 
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))

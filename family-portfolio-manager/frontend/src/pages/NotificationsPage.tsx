@@ -1,10 +1,10 @@
-import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, InputAdornment, List, ListItem, ListItemIcon, ListItemText, MenuItem, Stack, Switch,
+import { Alert, Box, Button, Card, CardContent, CardHeader, Chip, Dialog, DialogActions, DialogContent, DialogTitle, InputAdornment, List, ListItem, ListItemIcon, ListItemText, MenuItem, Stack, Switch,
   Tab, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Tabs, TextField, Tooltip, Typography } from '@mui/material';
 import MailIcon from '@mui/icons-material/MailOutline';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
-import type { AppNotification, Inbox, NotificationPreference, NotificationSettings, NotificationType } from '../api/types';
+import type { AppNotification, Inbox, MonthlySummary, NotificationPreference, NotificationSettings, NotificationType } from '../api/types';
 import { NOTIFICATION_META, when } from '../components/notificationMeta';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState, ErrorState, Loading } from '../components/States';
@@ -15,9 +15,12 @@ const CHANNEL_LABEL = { IN_APP: 'In the app', EMAIL: 'Email', WHATSAPP: 'WhatsAp
 export default function NotificationsPage() {
   const [params, setParams] = useSearchParams();
   const tab = params.get('tab') === 'settings' ? 'settings' : 'inbox';
+  const [preview, setPreview] = useState(false);
   return (
     <>
-      <PageHeader title="Notifications" subtitle="Alerts, reminders and summaries about your family's investments" />
+      <PageHeader title="Notifications" subtitle="Alerts, reminders and summaries about your family's investments"
+                  actions={<Button onClick={() => setPreview(true)}>Preview monthly summary</Button>} />
+      {preview && <MonthlyPreview onClose={() => setPreview(false)} />}
       <Tabs value={tab} onChange={(_, v) => setParams(v === 'inbox' ? {} : { tab: v })} sx={{ mb: 2 }}>
         <Tab value="inbox" label="Inbox" /><Tab value="settings" label="Settings" />
       </Tabs>
@@ -149,7 +152,9 @@ function SettingsTab() {
               <TableCell>{r.thresholdUnit ? (
                 <TextField size="small" type="number" value={r.threshold ?? ''} sx={{ width: 140 }}
                            onChange={(e) => set(r.type, { threshold: e.target.value === '' ? undefined : Number(e.target.value) })}
-                           inputProps={{ min: r.thresholdUnit === 'days' ? 1 : 0.1, max: r.thresholdUnit === 'days' ? 30 : 100, step: r.thresholdUnit === 'days' ? 1 : 0.5 }}
+                           inputProps={{ min: r.thresholdUnit === 'days' ? 1 : r.thresholdUnit === '₹' ? 1000 : 0.1,
+                             max: r.thresholdUnit === 'days' ? 30 : r.thresholdUnit === '₹' ? 125000 : 100,
+                             step: r.thresholdUnit === 'days' ? 1 : r.thresholdUnit === '₹' ? 1000 : 0.5 }}
                            InputProps={{ endAdornment: <InputAdornment position="end">{r.thresholdUnit}</InputAdornment> }}
                            helperText={`Default ${r.defaultThreshold} ${r.thresholdUnit}`} />
               ) : <Typography variant="caption" color="text.secondary">—</Typography>}</TableCell>
@@ -162,5 +167,26 @@ function SettingsTab() {
         notifications as soon as new prices arrive. • Notifications never trade: nothing is ever bought or sold for you.
       </Typography>
     </Stack>
+  );
+}
+
+/** The summary that is sent on the 1st, as it would read today. */
+function MonthlyPreview({ onClose }: { onClose: () => void }) {
+  const s = useApi(() => api.get<MonthlySummary>('/insights/monthly-summary').then((r) => r.data), []);
+  return (
+    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
+      <DialogTitle>Monthly summary{s.data ? `: ${s.data.month}` : ''}</DialogTitle>
+      <DialogContent>
+        {s.loading ? <Loading /> : s.error ? <ErrorState message={s.error} onRetry={s.reload} /> : (
+          <>
+            <Typography sx={{ whiteSpace: 'pre-wrap' }}>{s.data?.text}</Typography>
+            <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 2 }}>
+              Sent on the 1st of each month in the app, and by email if email is on for it below and the server can send mail.
+            </Typography>
+          </>
+        )}
+      </DialogContent>
+      <DialogActions><Button onClick={onClose}>Close</Button></DialogActions>
+    </Dialog>
   );
 }

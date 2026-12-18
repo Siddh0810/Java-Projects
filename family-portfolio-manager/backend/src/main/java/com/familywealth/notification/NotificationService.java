@@ -124,7 +124,8 @@ public class NotificationService {
             BigDecimal threshold = null;
             if (u.type().thresholdUnit != null) {
                 threshold = u.threshold() == null ? u.type().defaultThreshold : u.threshold();
-                BigDecimal max = "days".equals(u.type().thresholdUnit) ? BigDecimal.valueOf(30) : BigDecimal.valueOf(100);
+                BigDecimal max = "days".equals(u.type().thresholdUnit) ? BigDecimal.valueOf(30)
+                        : "₹".equals(u.type().thresholdUnit) ? BigDecimal.valueOf(125000) : BigDecimal.valueOf(100);
                 if (threshold.signum() <= 0 || threshold.compareTo(max) > 0) {
                     throw new BusinessRuleException("NOTIFICATION_THRESHOLD", u.type().label + ": enter a value above 0 and at most " + max + " " + u.type().thresholdUnit);
                 }

@@ -41,11 +41,14 @@ public class AuthService {
     private final com.familywealth.household.HouseholdService households;
     private final com.familywealth.household.PlatformSettings platformSettings;
     private final String dummyHash;
+    private final com.familywealth.auth.twofactor.TwoFactorService twoFactor;
 
     public AuthService(UserRepository users, RefreshTokenRepository refreshTokens, PasswordResetTokenRepository resetTokens,
                        LoginHistoryRepository loginHistory, PasswordEncoder encoder, JwtService jwt, AppProperties props,
                        MailGateway mail, AuditService audit, Environment env,
-                       com.familywealth.household.HouseholdService households, com.familywealth.household.PlatformSettings platformSettings) {
+                       com.familywealth.household.HouseholdService households, com.familywealth.household.PlatformSettings platformSettings,
+                       com.familywealth.auth.twofactor.TwoFactorService twoFactor) {
+        this.twoFactor = twoFactor;
         this.users = users;
         this.refreshTokens = refreshTokens;
         this.resetTokens = resetTokens;
@@ -63,6 +66,9 @@ public class AuthService {
 
     /** Access token + raw refresh token (the controller puts the latter in a cookie). */
     public record IssuedTokens(TokenResponse response, String refreshToken) {}
+
+    /** Either a session, or (two-step sign-in) a challenge to answer with a code. */
+    public record LoginOutcome(IssuedTokens tokens, String challenge) {}
 
     public RegistrationStatus registrationStatus() {
         boolean bootstrap = users.count() == 0;
@@ -109,7 +115,7 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = BadCredentialsException.class)
-    public IssuedTokens login(LoginRequest req, String ip, String userAgent) {
+    public LoginOutcome login(LoginRequest req, String ip, String userAgent) {
         User u = users.findByEmailIgnoreCase(req.email().trim()).orElse(null);
         if (u == null) {
             // Spend comparable time to avoid user enumeration through timing.
@@ -134,8 +140,27 @@ public class AuthService {
             loginHistory.save(new LoginHistory(u.getId(), u.getEmail(), false, "DISABLED", ip, userAgent));
             throw new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "This account is disabled");
         }
+        if (u.isTwoFactorEnabled()) {
+            // The failed-attempt count is NOT reset here: with the password known, wrong codes must still lead to a lockout.
+            loginHistory.save(new LoginHistory(u.getId(), u.getEmail(), false, "AWAITING_CODE", ip, userAgent));
+            return new LoginOutcome(null, twoFactor.challenge(u));
+        }
         u.setFailedLogins(0);
         u.setLockedUntil(null);
+        loginHistory.save(new LoginHistory(u.getId(), u.getEmail(), true, null, ip, userAgent));
+        return new LoginOutcome(issue(u, UUID.randomUUID(), Instant.now(), ip, userAgent), null);
+    }
+
+    /** Second step: a code from the authenticator app (or a recovery code) for the challenge from {@link #login}. */
+    @Transactional(noRollbackFor = ApiException.class)
+    public IssuedTokens verifyCode(VerifyCodeRequest req, String ip, String userAgent) {
+        User u;
+        try {
+            u = twoFactor.verify(req.challenge(), req.code());
+        } catch (ApiException e) {
+            loginHistory.save(new LoginHistory(null, "(code step)", false, e.getCode(), ip, userAgent));
+            throw e;
+        }
         loginHistory.save(new LoginHistory(u.getId(), u.getEmail(), true, null, ip, userAgent));
         return issue(u, UUID.randomUUID(), Instant.now(), ip, userAgent);
     }
@@ -248,7 +273,21 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public UserView me(Long userId) {
-        return view(users.findById(userId).orElseThrow());
+        return viewFor(users.findById(userId).orElseThrow());
+    }
+
+    /** The user as the app needs it at sign-in: including whether the family requires two-step sign-in. */
+    public UserView viewFor(User u) {
+        return new UserView(u.getId(), u.getEmail(), u.getFullName(), u.getRoles(), u.getLinkedMemberId(), u.isEnabled(),
+                u.isTwoFactorEnabled(), twoFactor.requiredFor(u), u.getTourCompletedAt() != null);
+    }
+
+    /** Finished or skipped the first-time tour (or asked to see it again). */
+    @Transactional
+    public UserView setTour(Long userId, boolean completed) {
+        User u = users.findById(userId).orElseThrow();
+        u.setTourCompletedAt(completed ? Instant.now() : null);
+        return viewFor(u);
     }
 
     private void setPassword(User u, String raw) {
@@ -263,7 +302,7 @@ public class AuthService {
         Instant expires = Instant.now().plus(props.security().refreshTokenTtl());
         if (expires.isAfter(sessionEnds)) expires = sessionEnds;
         refreshTokens.save(new RefreshToken(u.getId(), TokenHasher.sha256(raw), family, expires, userAgent, ip, sessionStartedAt));
-        var resp = new TokenResponse(jwt.issueAccessToken(u), "Bearer", jwt.accessTokenTtlSeconds(), view(u),
+        var resp = new TokenResponse(jwt.issueAccessToken(u), "Bearer", jwt.accessTokenTtlSeconds(), viewFor(u),
                 props.security().idleTimeout().toSeconds(), sessionEnds);
         return new IssuedTokens(resp, raw);
     }
@@ -273,6 +312,7 @@ public class AuthService {
     }
 
     public static UserView view(User u) {
-        return new UserView(u.getId(), u.getEmail(), u.getFullName(), u.getRoles(), u.getLinkedMemberId(), u.isEnabled());
+        return new UserView(u.getId(), u.getEmail(), u.getFullName(), u.getRoles(), u.getLinkedMemberId(), u.isEnabled(), u.isTwoFactorEnabled(), false,
+                u.getTourCompletedAt() != null);
     }
 }

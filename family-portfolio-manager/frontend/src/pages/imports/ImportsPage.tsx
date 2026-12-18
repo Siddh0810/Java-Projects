@@ -20,6 +20,7 @@ const PRESETS: { preset: ImportPreset; title: string; description: string }[] = 
   { preset: 'ZERODHA_TRADEBOOK', title: 'Zerodha trade book', description: 'Console → Reports → Tradebook export (equity). Trade IDs prevent duplicates.' },
   { preset: 'NUVAMA_PNL', title: 'Nuvama P&L report', description: 'Equity Overview & Historical (.xlsx). Trades with all charges, bonus credits and dividends.' },
   { preset: 'GROWW_PNL', title: 'Groww stocks P&L report', description: 'Stocks P&L report (.xlsx). Trades are rebuilt from the report’s buy/sell lots.' },
+  { preset: 'CAS_PDF', title: 'Mutual fund CAS (PDF)', description: 'The Consolidated Account Statement CAMS or KFintech email you: every folio, SIP and redemption at once.' },
   { preset: 'CUSTOM', title: 'Other spreadsheet', description: 'Any CSV/Excel with one transaction per row. You confirm which column is which.' },
   { preset: 'HOLDINGS_STATEMENT', title: 'Holdings statement', description: 'Compare a broker/RTA holdings list with your ledger. Never changes your data.' },
 ];
@@ -51,8 +52,8 @@ export default function ImportsPage() {
                   </Stack>} />
       {msg && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setMsg(null)}>{msg}</Alert>}
       <Alert severity="info" sx={{ mb: 2 }}>
-        CSV, .xlsx and .xls files up to 10 MB. PDF statements (CAMS/KFintech or NSDL/CDSL CAS, contract notes) are not supported yet:
-        download the CSV/Excel version from your broker or registrar instead.
+        CSV, .xlsx and .xls files up to 10 MB, and the mutual fund CAS PDF that CAMS or KFintech email you. Other PDFs (the NSDL/CDSL depository CAS,
+        contract notes) are not supported yet: download the CSV/Excel version from your broker or registrar instead.
       </Alert>
 
       <DemergerReview />
@@ -124,6 +125,8 @@ function UploadDialog({ onClose, onUploaded }: { onClose: () => void; onUploaded
   const [dateFormat, setDateFormat] = useState('');
   const [exchange, setExchange] = useState('NSE');
   const [statementDate, setStatementDate] = useState(isoDate());
+  const [pdfPassword, setPdfPassword] = useState('');
+  const cas = preset === 'CAS_PDF';
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const memberAccounts = useMemo(() => (accounts.data ?? []).filter((a) => memberId === '' || a.owners.some((o) => o.familyMemberId === memberId)), [accounts.data, memberId]);
@@ -137,6 +140,7 @@ function UploadDialog({ onClose, onUploaded }: { onClose: () => void; onUploaded
     const settings = {
       preset, defaultMemberId: memberId || null, defaultAccountId: accountId || null, dateFormat: dateFormat || null,
       defaultExchange: exchange || null, statementDate: holdings ? statementDate : null,
+      pdfPassword: cas ? pdfPassword : undefined,
     };
     const form = new FormData();
     form.append('file', file);
@@ -175,14 +179,21 @@ function UploadDialog({ onClose, onUploaded }: { onClose: () => void; onUploaded
           <Box>
             <Button variant="outlined" component="label" startIcon={<UploadIcon />}>
               {file ? 'Choose a different file' : 'Choose file'}
-              <input hidden type="file" accept=".csv,.txt,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              <input hidden type="file" aria-label="File to import" accept={cas ? '.pdf,application/pdf' : '.csv,.txt,.xlsx,.xls,text/csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}
                      onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </Button>
             {file && <Chip sx={{ ml: 1 }} label={`${file.name} · ${(file.size / 1024).toFixed(0)} KB`} onDelete={() => setFile(null)} />}
             {tooBig && <Typography color="error" variant="body2" sx={{ mt: 1 }}>The file is larger than 10 MB. Split it into smaller files.</Typography>}
           </Box>
+          {cas && (
+            <Box>
+              <TextField fullWidth type="password" label="PDF password" value={pdfPassword} onChange={(e) => setPdfPassword(e.target.value)}
+                         autoComplete="off" helperText="Usually your PAN in capital letters. Used once to open the file; it is not saved." />
+              {file && !/\.pdf$/i.test(file.name) && <Typography color="error" variant="body2" sx={{ mt: 1 }}>Choose the PDF statement.</Typography>}
+            </Box>
+          )}
           <Typography variant="body2" color="text.secondary">
-            Defaults apply to rows that have no member or account column{preset === 'ZERODHA_TRADEBOOK' ? ' (a trade book never does, so pick both)' : preset === 'NUVAMA_PNL' || preset === 'GROWW_PNL' ? ' (a broker report covers one account, so pick both)' : ''}.
+            Defaults apply to rows that have no member or account column{preset === 'ZERODHA_TRADEBOOK' ? ' (a trade book never does, so pick both)' : preset === 'NUVAMA_PNL' || preset === 'GROWW_PNL' ? ' (a broker report covers one account, so pick both)' : cas ? ' (a CAS belongs to one person: pick them and the mutual fund account to record it in)' : ''}.
           </Typography>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <TextField select fullWidth label="Default family member" value={memberId} onChange={(e) => { setMemberId(e.target.value === '' ? '' : Number(e.target.value)); setAccountId(''); }}>
@@ -210,7 +221,7 @@ function UploadDialog({ onClose, onUploaded }: { onClose: () => void; onUploaded
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" disabled={!file || tooBig || busy} onClick={submit}>{busy ? 'Reading file…' : 'Upload and preview'}</Button>
+        <Button variant="contained" disabled={!file || tooBig || busy || (cas && (!memberId || !accountId || !/\.pdf$/i.test(file.name)))} onClick={submit}>{busy ? 'Reading file…' : 'Upload and preview'}</Button>
       </DialogActions>
     </Dialog>
   );

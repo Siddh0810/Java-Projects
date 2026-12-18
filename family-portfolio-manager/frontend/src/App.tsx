@@ -22,6 +22,11 @@ import ReportsPage from './pages/ReportsPage';
 import SipPage from './pages/SipPage';
 import LumpsumPage from './pages/LumpsumPage';
 import InsightsPage from './pages/insights/InsightsPage';
+import EmergencyPage from './pages/EmergencyPage';
+import PlannersPage from './pages/PlannersPage';
+import HelpPage from './pages/HelpPage';
+import { TwoFactorGate } from './components/TwoFactor';
+import { TourProvider } from './components/Tour';
 import NetWorthPage from './pages/NetWorthPage';
 import WatchlistPage from './pages/WatchlistPage';
 import NotificationsPage from './pages/NotificationsPage';
@@ -45,10 +50,11 @@ function readMode(): PaletteMode {
 }
 
 function RequireAuth({ children, admin, platform }: { children: JSX.Element; admin?: boolean; platform?: boolean }) {
-  const { user, loading, isAdmin, isPlatformAdmin } = useAuth();
+  const { user, loading, isAdmin, isPlatformAdmin, needsTwoFactorSetup } = useAuth();
   const location = useLocation();
   if (loading) return <Loading />;
   if (!user) return <Navigate to="/login" state={{ from: location }} replace />;
+  if (needsTwoFactorSetup) return <TwoFactorGate />;
   if (admin && !isAdmin) return <Navigate to="/" replace />;
   if (platform && !isPlatformAdmin) return <Navigate to="/" replace />;
   return children;
@@ -77,7 +83,7 @@ export default function App() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
-          <Route element={<RequireAuth><Layout /></RequireAuth>}>
+          <Route element={<RequireAuth><TourProvider><Layout /></TourProvider></RequireAuth>}>
             <Route index element={<DashboardPage />} />
             <Route path="family" element={<FamilyPage />} />
             <Route path="accounts" element={<AccountsPage />} />
@@ -92,12 +98,15 @@ export default function App() {
             <Route path="sips" element={<SipPage />} />
             <Route path="lumpsum" element={<LumpsumPage />} />
             <Route path="insights/:tab?" element={<InsightsPage />} />
+            <Route path="planners/:tab?" element={<PlannersPage />} />
+            <Route path="help" element={<HelpPage />} />
             <Route path="net-worth" element={<NetWorthPage />} />
             <Route path="watchlist" element={<WatchlistPage />} />
             <Route path="notifications" element={<NotificationsPage />} />
             <Route path="documents" element={<DocumentsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="admin/users" element={<RequireAuth admin><UsersPage /></RequireAuth>} />
+            <Route path="emergency" element={<RequireAuth admin><EmergencyPage /></RequireAuth>} />
             <Route path="admin/market-data" element={<RequireAuth platform><MarketDataPage /></RequireAuth>} />
             <Route path="admin/prices" element={<RequireAuth admin><ManualPricesPage /></RequireAuth>} />
             <Route path="platform/families" element={<RequireAuth platform><FamiliesPage /></RequireAuth>} />

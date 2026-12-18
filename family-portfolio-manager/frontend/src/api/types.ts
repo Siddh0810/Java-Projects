@@ -12,7 +12,19 @@ export interface CreatedInvite { invite: Invite; token: string; link: string }
 export type SignupMode = 'OPEN' | 'INVITE_ONLY';
 export interface SignupSetting { mode: SignupMode; fromEnvironment: boolean }
 export interface RegistrationStatus { registrationOpen: boolean; bootstrapRequired: boolean; inviteRequired: boolean }
-export interface UserView { id: number; email: string; fullName: string; roles: Role[]; linkedMemberId?: number; enabled: boolean }
+export interface UserView {
+  id: number; email: string; fullName: string; roles: Role[]; linkedMemberId?: number; enabled: boolean;
+  /** Signs in with an authenticator-app code as well as the password. */
+  twoFactorEnabled?: boolean;
+  /** The family requires two-step sign-in. */
+  twoFactorRequired?: boolean;
+  /** Finished or skipped the first-time tour (false: show it). */
+  tourCompleted?: boolean;
+}
+/** Password was right; a code is needed (answer at /auth/login/verify). */
+export interface TwoFactorChallenge { twoFactorRequired: true; challenge: string; expiresIn: number }
+export interface TwoFactorStatus { enabled: boolean; enabledAt?: string; recoveryCodesLeft: number; requiredByFamily: boolean; available: boolean; problem?: string }
+export interface TwoFactorSetup { secret: string; otpauthUri: string; account: string; issuer: string }
 export interface TokenResponse {
   accessToken: string; tokenType: string; expiresIn: number; user: UserView;
   /** Seconds without activity before the app signs out. */
@@ -82,7 +94,7 @@ export interface MemberPermission { familyMemberId: number; canView: boolean; ca
 export interface ApiError { status: number; code: string; message: string; fieldErrors?: { field: string; message: string }[] }
 
 // ---- Imports (Phase 3) ----
-export type ImportPreset = 'TEMPLATE' | 'ZERODHA_TRADEBOOK' | 'NUVAMA_PNL' | 'GROWW_PNL' | 'CUSTOM' | 'HOLDINGS_STATEMENT';
+export type ImportPreset = 'TEMPLATE' | 'ZERODHA_TRADEBOOK' | 'NUVAMA_PNL' | 'GROWW_PNL' | 'CAS_PDF' | 'CUSTOM' | 'HOLDINGS_STATEMENT';
 export type ImportJobStatus = 'NEEDS_MAPPING' | 'READY' | 'COMPLETED' | 'COMPLETED_WITH_ERRORS' | 'RECONCILED' | 'CANCELLED' | 'FAILED' | 'REVERSED';
 export type ImportRecordStatus = 'VALID' | 'WARNING' | 'INVALID' | 'DUPLICATE' | 'POSSIBLE_DUPLICATE' | 'SKIPPED' | 'IMPORTED' | 'REVERSED' | 'STATEMENT_ROW';
 export type ImportField = 'MEMBER' | 'ACCOUNT' | 'TYPE' | 'TRADE_DATE' | 'SETTLEMENT_DATE' | 'SYMBOL' | 'EXCHANGE' | 'ISIN' | 'SCHEME_CODE'
@@ -90,7 +102,7 @@ export type ImportField = 'MEMBER' | 'ACCOUNT' | 'TYPE' | 'TRADE_DATE' | 'SETTLE
   | 'EXTERNAL_REFERENCE' | 'NOTES' | 'SEGMENT' | 'AVERAGE_COST' | 'MARKET_VALUE';
 export interface ImportFieldInfo { field: ImportField; templateHeader: string; required: boolean }
 export interface ImportJob {
-  id: number; sourceCode: string; kind: 'TRANSACTIONS' | 'HOLDINGS'; preset: ImportPreset; fileFormat?: 'CSV' | 'XLSX' | 'XLS';
+  id: number; sourceCode: string; kind: 'TRANSACTIONS' | 'HOLDINGS'; preset: ImportPreset; fileFormat?: 'CSV' | 'XLSX' | 'XLS' | 'PDF';
   status: ImportJobStatus; fileName?: string; fileSize?: number; defaultMemberId?: number; defaultAccountId?: number;
   totalRecords: number; validRecords: number; importedRecords: number; duplicateRecords: number; failedRecords: number; warningCount: number;
   statusCounts: Partial<Record<ImportRecordStatus, number>>; pendingDecisions: number; errorSummary?: string; notices: string[];
@@ -256,7 +268,9 @@ export interface WatchItem {
 export interface WatchlistView { id: number; name: string; notes?: string; activeAlerts: number; items: WatchItem[] }
 export interface WatchlistOverview { watchlists: WatchlistView[]; notes: string[] }
 export type NotificationType = 'PRICE_ALERT' | 'STOCK_MOVEMENT' | 'PORTFOLIO_MOVEMENT' | 'DAILY_SUMMARY' | 'NAV_UPDATE' | 'UPCOMING_SIP'
-  | 'MISSING_MARKET_DATA' | 'PROVIDER_FAILURE' | 'IMPORT_COMPLETED' | 'TOPUP_SIGNAL';
+  | 'MISSING_MARKET_DATA' | 'PROVIDER_FAILURE' | 'IMPORT_COMPLETED' | 'TOPUP_SIGNAL' | 'ALLOCATION_DRIFT' | 'TAX_HARVEST' | 'GOAL_BEHIND' | 'MONTHLY_SUMMARY';
+export interface MonthlySummary { month: string; asOf: string; text: string; netWorth: number; netWorthChange?: number; sipsPaid: number; sipsMissed: number;
+  maturing: { name: string; memberName: string; maturityDate: string; value?: number }[]; goalsOnTrack: number; goalsBehind: number; mixOff: string[] }
 export interface AppNotification { id: number; type: NotificationType; title: string; body?: string; link?: string; createdAt: string; readAt?: string; emailed: boolean }
 export interface NotificationPreference {
   type: NotificationType; label: string; description: string; inApp: boolean; email: boolean; threshold?: number; thresholdUnit?: string; defaultThreshold?: number;

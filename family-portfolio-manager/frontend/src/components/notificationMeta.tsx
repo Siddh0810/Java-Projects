@@ -8,6 +8,10 @@ import MissingIcon from '@mui/icons-material/HelpOutlineOutlined';
 import FailureIcon from '@mui/icons-material/ErrorOutlineOutlined';
 import ImportIcon from '@mui/icons-material/UploadFileOutlined';
 import TopupIcon from '@mui/icons-material/SavingsOutlined';
+import MixIcon from '@mui/icons-material/PieChartOutline';
+import TaxIcon from '@mui/icons-material/ReceiptLongOutlined';
+import GoalIcon from '@mui/icons-material/FlagOutlined';
+import MonthIcon from '@mui/icons-material/CalendarMonthOutlined';
 import type { ReactNode } from 'react';
 import type { NotificationType } from '../api/types';
 
@@ -22,6 +26,10 @@ export const NOTIFICATION_META: Record<NotificationType, { label: string; icon: 
   PROVIDER_FAILURE: { label: 'Refresh problem', icon: <FailureIcon fontSize="small" />, color: 'error' },
   IMPORT_COMPLETED: { label: 'Import', icon: <ImportIcon fontSize="small" />, color: 'success' },
   TOPUP_SIGNAL: { label: 'Lumpsum check', icon: <TopupIcon fontSize="small" />, color: 'info' },
+  ALLOCATION_DRIFT: { label: 'Asset mix', icon: <MixIcon fontSize="small" />, color: 'warning' },
+  TAX_HARVEST: { label: 'Tax allowance', icon: <TaxIcon fontSize="small" />, color: 'info' },
+  GOAL_BEHIND: { label: 'Goal behind', icon: <GoalIcon fontSize="small" />, color: 'warning' },
+  MONTHLY_SUMMARY: { label: 'Monthly summary', icon: <MonthIcon fontSize="small" />, color: 'primary' },
 };
 
 /** "5 min ago", "3 h ago", or a date: in the viewer's own time zone. */

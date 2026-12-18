@@ -1,0 +1,166 @@
+{
+  "title": "Family Wealth: a guided tour",
+  "video": "/help/family-wealth-guide.webm",
+  "chapters": [
+    {
+      "id": "intro",
+      "title": "What the app does",
+      "seconds": 12,
+      "route": null,
+      "caption": [
+        "One private place for your whole family's money.",
+        "Shares, funds, deposits, gold, property and loans, worked out from your own records."
+      ]
+    },
+    {
+      "id": "dashboard",
+      "title": "Dashboard",
+      "seconds": 12,
+      "route": "/",
+      "caption": [
+        "The dashboard shows the family total and today's change.",
+        "Anything that needs attention appears here first."
+      ]
+    },
+    {
+      "id": "family",
+      "title": "Family members and access",
+      "seconds": 14,
+      "route": "/family",
+      "caption": [
+        "Start by adding each person in the family.",
+        "Accounts, investments and permissions all belong to a member."
+      ]
+    },
+    {
+      "id": "accounts",
+      "title": "Accounts",
+      "seconds": 12,
+      "route": "/accounts",
+      "caption": [
+        "Add demat accounts, mutual fund folios and bank accounts.",
+        "Each account is owned by one or more family members."
+      ]
+    },
+    {
+      "id": "import",
+      "title": "Import: broker reports and CAS",
+      "seconds": 16,
+      "route": "/imports",
+      "caption": [
+        "Import broker reports, trade books or your mutual fund CAS.",
+        "Every row is checked and shown for review before anything is saved."
+      ]
+    },
+    {
+      "id": "transactions",
+      "title": "Transactions: the ledger",
+      "seconds": 14,
+      "route": "/transactions",
+      "caption": [
+        "Every buy, sell, SIP and dividend lives in the ledger.",
+        "Holdings, gains and reports are all worked out from it."
+      ]
+    },
+    {
+      "id": "holdings",
+      "title": "Holdings",
+      "seconds": 12,
+      "route": "/holdings/all",
+      "caption": [
+        "Holdings show what you own today at the latest prices.",
+        "Prices that are missing or old are marked, never guessed."
+      ]
+    },
+    {
+      "id": "sips",
+      "title": "SIPs and Lumpsum Check",
+      "seconds": 14,
+      "route": "/sips",
+      "caption": [
+        "Track SIPs, upcoming instalments and missed ones.",
+        "Lumpsum Check tells you at noon when an index is down enough for your rule."
+      ],
+      "shots": [
+        "/sips",
+        "/lumpsum"
+      ]
+    },
+    {
+      "id": "insights",
+      "title": "Insights",
+      "seconds": 16,
+      "route": "/insights",
+      "caption": [
+        "Insights look inside your funds and check your mix, costs and taxes.",
+        "Set goals, link investments to them, and see if you are on track."
+      ],
+      "shots": [
+        "/insights/exposure",
+        "/insights/goals"
+      ]
+    },
+    {
+      "id": "planners",
+      "title": "Planners",
+      "seconds": 14,
+      "route": "/planners",
+      "caption": [
+        "Planners answer what-if questions on your own figures:",
+        "a market fall, prepaying a loan, or retiring earlier."
+      ],
+      "shots": [
+        "/planners/what-if",
+        "/planners/loans"
+      ]
+    },
+    {
+      "id": "networth",
+      "title": "Net worth, reports and documents",
+      "seconds": 14,
+      "route": "/net-worth",
+      "caption": [
+        "Net worth adds deposits, PPF, gold, property and loans.",
+        "Reports give capital gains for tax time; documents are stored encrypted."
+      ],
+      "shots": [
+        "/net-worth",
+        "/reports"
+      ]
+    },
+    {
+      "id": "notifications",
+      "title": "Notifications and the monthly summary",
+      "seconds": 12,
+      "route": "/notifications",
+      "caption": [
+        "Choose alerts and reminders, in the app or by email.",
+        "A monthly family summary arrives on the 1st."
+      ]
+    },
+    {
+      "id": "safety",
+      "title": "Safety and privacy",
+      "seconds": 14,
+      "route": "/settings",
+      "caption": [
+        "Turn on two-step sign-in in Settings.",
+        "Each family's data is private, and the app never trades for you."
+      ],
+      "shots": [
+        "/settings",
+        "/emergency"
+      ]
+    },
+    {
+      "id": "outro",
+      "title": "Getting help",
+      "seconds": 10,
+      "route": null,
+      "caption": [
+        "Take the tour again or watch this video any time under Help.",
+        "Thank you for using Family Wealth."
+      ]
+    }
+  ]
+}

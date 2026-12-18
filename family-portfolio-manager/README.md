@@ -11,12 +11,14 @@ A transaction-first family wealth and portfolio tracker. Every holding, cost bas
 |---|---|---|
 | 1 Foundation | Spring Boot + React apps, PostgreSQL/Flyway, auth (JWT + rotating refresh cookie), roles, family members, groups, investment accounts, user/permission admin | **Done** |
 | 2 Transaction engine | Ledger, validation, processing service, FIFO lots, holdings projection, corporate actions (split, bonus, rights, merger, demerger), transfers between members, realized & unrealized P&L, corrections/reversals with audit, reconciliation | **Done** |
-| 3 Import | CSV/Excel upload (template, Zerodha trade book, any spreadsheet with column mapping), row-level preview with errors/warnings, oversell check before posting, exact and possible-duplicate detection, remembered value mappings, all-or-nothing commit through the shared posting service, undo, holdings-statement reconciliation | **Done** (PDF CAS / contract notes not yet supported) |
+| 3 Import | CSV/Excel upload (template, Zerodha trade book, any spreadsheet with column mapping), row-level preview with errors/warnings, oversell check before posting, exact and possible-duplicate detection, remembered value mappings, all-or-nothing commit through the shared posting service, undo, holdings-statement reconciliation | **Done** (the CAMS/KFintech mutual fund CAS PDF is read too; the NSDL/CDSL depository CAS and contract notes are not yet supported) |
 | 4 Market data | Provider abstraction and registry; AMFI daily NAVs (no key), mfapi.in NAV history (no key), EODHD stocks/ETFs/FX (needs `EODHD_API_KEY`); scheduled + on-demand refresh with run log, single-run lock, history back-fill, coverage report naming missing settings | **Done** |
 | 5 Valuation snapshots | Daily values per family member (rebuilt automatically after imports, back-dated trades or new price history), value-over-time chart, change since the previous weekday, account-level fees/dividends in totals, keyless NSE closing prices (latest + history) | **Done** |
 | 6 Analytics | Money-weighted return (XIRR) for any scope, each member and each holding; money in/out and gain; comparison with Nifty 50, Nifty Next 50, Nifty Midcap 150 and gold on the same cash flows; Analytics page and dashboard XIRR | **Done** |
-| 7 Advanced | Dividend register (TDS, yield, by year/holding/member) and capital gains by financial year (short/long term under Indian holding-period rules, CSV), SIP manager (plans checked against ledger purchases, missed/due instalments, SIPs spotted in history), net worth (deposits, property, gold, PPF/EPF/NPS, loans; dated values, FD interest calculated, monthly history), watchlists (prices, day/period changes, target-price and move alerts, in-app alert notifications), notification centre (bell, inbox, per-type preferences with thresholds, email when SMTP is set), encrypted document store (content-checked uploads, search, audited download/delete) | **Done** (CAS PDF parsing not yet supported) |
+| 7 Advanced | Dividend register (TDS, yield, by year/holding/member) and capital gains by financial year (short/long term under Indian holding-period rules, CSV), SIP manager (plans checked against ledger purchases, missed/due instalments, SIPs spotted in history), net worth (deposits, property, gold, PPF/EPF/NPS, loans; dated values, FD interest calculated, monthly history), watchlists (prices, day/period changes, target-price and move alerts, in-app alert notifications), notification centre (bell, inbox, per-type preferences with thresholds, email when SMTP is set), encrypted document store (content-checked uploads, search, audited download/delete) | **Done** |
 | 8 Testing & deployment | Security tests, architecture rules, acceptance-test traceability, HTTPS production overlay, encrypted backups and restore, health checks, readiness report | **Done** |
+| 9 Insights & planning | Look-through exposure and fund overlap, tax harvesting, asset allocation and rebalancing, fund costs, goals, risk and returns; alerts from them and a monthly family summary; planners (what if markets fall, loan prepayment, retirement) | **Done** |
+| 10 Safety & onboarding | Two-step sign-in (authenticator codes, recovery codes, family rule, admin reset), mutual fund CAS PDF import, family emergency file (nominees, contacts, encrypted notes), first-time guided tour, Help page with a guide video | **Done** |
 
 Navigation items for unbuilt modules are visible but disabled and labelled with their phase.
 
@@ -152,6 +154,8 @@ Environments: `dev` profile (from source, open registration, dev secret), `test`
 | `NOTIFICATION_SCHEDULER_ENABLED` | Run the daily notification checks in this instance (default `true`): summary/portfolio move/missing prices at 18:00 on weekdays, SIP reminders at 08:00 |
 | `SNAPSHOT_SCHEDULER_ENABLED` | Rebuild daily portfolio values in this instance (default `true`) |
 | `MARKET_DATA_SCHEDULER_ENABLED` | Run scheduled refreshes in this instance (default `true`) |
+| `app.notifications.insights-cron` | When Insights alerts run (default `0 30 9 * * *`): asset mix off target, tax-free allowance unused (Feb–Mar), goals behind. Off with the notification scheduler. |
+| `app.notifications.monthly-cron` | When the monthly family summary is sent (default `0 0 8 1 * *`: 08:00 on the 1st). By email too when SMTP is set and the person has email on for it. |
 | `STORAGE_DIR` | Where uploaded import files are kept for audit (default `./data/files`; a Docker volume in Compose) |
 
 Never commit `.env`, real API keys or passwords.
@@ -235,6 +239,37 @@ provider supplied them, so providers can be swapped by editing `ProviderRegistry
 - Price-related notifications are checked as soon as new prices are stored; the others run on the schedule above. Administrators can
   run them now with `POST /api/v1/notifications/run-checks`. Notifications never trade.
 
+## Two-step sign-in, CAS import, emergency file, tour and Help (Phase 10)
+
+- **Two-step sign-in** (Settings): after the password, a 6-digit code from an authenticator app (RFC 6238; Google/Microsoft
+  Authenticator and others). Setup shows a key to type in and a link that opens the phone's app; 10 one-time recovery codes are shown
+  once. The secret is stored encrypted with `DOCUMENT_ENCRYPTION_KEY` (setup is refused, naming the setting, without it); recovery
+  codes and sign-in tickets are stored only as hashes. A code works once; wrong codes count towards the same lockout as wrong
+  passwords. A family administrator can **require** it for everyone (the server then answers `TWO_FACTOR_SETUP_REQUIRED` to anything
+  but setting it up) and can **reset** it for someone who lost their phone, which also ends their sessions. There is no QR code yet
+  (it needs a small extra library): the key or the link adds the account.
+- **CAS import** (Import → Mutual fund CAS (PDF)): the Consolidated Account Statement CAMS or KFintech email. The PDF password
+  (usually the PAN in capitals) opens it once and is never stored or logged. Purchases, SIPs, redemptions, switches, IDCW and stamp
+  duty become rows in the usual review screen; reversed transactions are left out with the one they reverse; anything unclear is left
+  out and listed. Each scheme is checked against the statement's closing units, and re-importing a statement flags duplicates.
+  Rows go into the account chosen at upload, with the folio in the notes.
+- **Emergency file** (family administrators): nominees for each account and asset (shares must add up to 100%), people to contact,
+  and where the will, papers and locker are (encrypted). A readiness score lists what is missing; the page prints as one sheet; the
+  family data download includes it. Recording a nominee here does not register it with the bank or fund house.
+- **Planners**: what a market fall does to net worth and each goal, prepaying a loan against investing the money, and retirement
+  (corpus needed, on course for, extra monthly investing, how long it lasts, retiring 3 years earlier or later). Calculations only.
+- **Tour and Help**: a short guided tour shows once to each new person (Next, Back, Skip; Esc and arrow keys) and can be taken again
+  from the account menu or Help. Help has the guide video with chapters, how the parts fit together, and every part in a sentence.
+  The video is `frontend/public/help/family-wealth-guide.webm` (about 3 minutes, captions in the picture, no sound). To remake it
+  after the screens change, run the app with **demo data only** and:
+
+  ```
+  cd frontend
+  DEMO_EMAIL=demo@example.test DEMO_PASSWORD=... node scripts/make-guide-video.mjs
+  ```
+
+  It uses a hidden Edge or Chrome (`CHROME_PATH` to choose) and nothing else; chapters and captions are in `src/help/guide.json`.
+
 ## Documents (Phase 7)
 
 - Upload contract notes, fund statements, CAS, capital gains and dividend statements, account statements and tax papers as **PDF,
@@ -246,8 +281,8 @@ provider supplied them, so providers can be swapped by editing `ProviderRegistry
 - Seeing a document needs view access to its family member; uploading, editing and deleting need edit access. Someone without
   access gets "not found". Uploads, downloads, edits and deletions are written to the audit log.
 - Deleting needs a reason. The document disappears from the list; the encrypted file and the reason are kept for the audit trail.
-- Downloads are always attachments (`nosniff`, no caching). Reading transactions out of CAS PDFs is not supported yet: import
-  broker or fund-house reports under Import.
+- Downloads are always attachments (`nosniff`, no caching). To read the transactions out of a mutual fund CAS, import it under
+  Import → Mutual fund CAS (PDF) instead (see below).
 
 ## Returns and benchmarks (Phase 6)
 

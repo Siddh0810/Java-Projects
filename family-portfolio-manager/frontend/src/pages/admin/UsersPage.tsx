@@ -7,6 +7,7 @@ import type { FamilyMember, MemberPermission, Role, UserView } from '../../api/t
 import { useAuth } from '../../auth/AuthContext';
 import { PageHeader } from '../../components/PageHeader';
 import { ErrorState, Loading } from '../../components/States';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { humanize } from '../../utils/format';
 import { useApi } from '../../utils/useApi';
 import { passwordSchema } from '../AuthPages';
@@ -17,7 +18,9 @@ export default function UsersPage() {
   const users = useApi(() => api.get<UserView[]>('/admin/users').then((r) => r.data), []);
   const members = useApi(() => api.get<FamilyMember[]>('/family-members').then((r) => r.data), []);
   const [editing, setEditing] = useState<UserView | 'new' | null>(null);
-  const { isPlatformAdmin } = useAuth();
+  const [resetting, setResetting] = useState<UserView | null>(null);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const { isPlatformAdmin, user: me } = useAuth();
   const memberName = (id?: number) => members.data?.find((m) => m.id === id)?.fullName;
 
   return (
@@ -29,15 +32,22 @@ export default function UsersPage() {
         Other families using this app never see your family's data.
         Only users with edit permission on a member can record that member's transactions.
       </Alert>
+      {notice && <Alert severity={notice.ok ? 'success' : 'error'} sx={{ mb: 2 }} onClose={() => setNotice(null)}>{notice.text}</Alert>}
       <Card>
         {users.loading ? <Loading /> : users.error ? <ErrorState message={users.error} onRetry={users.reload} /> : (
           <TableContainer><Table size="small">
-            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Email</TableCell><TableCell>Roles</TableCell><TableCell>Linked member</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead>
+            <TableHead><TableRow><TableCell>Name</TableCell><TableCell>Email</TableCell><TableCell>Roles</TableCell><TableCell>Linked member</TableCell><TableCell>Two-step</TableCell><TableCell>Status</TableCell><TableCell /></TableRow></TableHead>
             <TableBody>{users.data?.map((u) => (
               <TableRow key={u.id} hover>
                 <TableCell>{u.fullName}</TableCell><TableCell>{u.email}</TableCell>
                 <TableCell>{u.roles.map((r) => <Chip key={r} size="small" sx={{ mr: 0.5 }} label={humanize(r)} />)}</TableCell>
                 <TableCell>{memberName(u.linkedMemberId) ?? '—'}</TableCell>
+                <TableCell>
+                  {u.twoFactorEnabled ? <Chip size="small" color="success" label="On" /> : <Chip size="small" variant="outlined" label="Off" />}
+                  {u.twoFactorEnabled && u.id !== me?.id && (
+                    <Button size="small" sx={{ ml: 1 }} onClick={() => setResetting(u)}>Reset</Button>
+                  )}
+                </TableCell>
                 <TableCell>{u.enabled ? <Chip size="small" color="success" variant="outlined" label="Active" /> : <Chip size="small" label="Disabled" />}</TableCell>
                 <TableCell align="right">
                   {u.roles.includes('PLATFORM_ADMIN') && !isPlatformAdmin
@@ -48,6 +58,14 @@ export default function UsersPage() {
             </TableBody>
           </Table></TableContainer>
         )}
+        <ConfirmDialog open={!!resetting} title="Reset two-step sign-in?" danger confirmLabel="Reset"
+                       message={resetting ? `For a lost phone: ${resetting.fullName} is signed out everywhere and sets up two-step sign-in again (or signs in with just the password, if the family does not require it).` : ''}
+                       onCancel={() => setResetting(null)}
+                       onConfirm={async () => {
+                         try { await api.post(`/admin/users/${resetting!.id}/two-factor/reset`); setNotice({ ok: true, text: `Two-step sign-in reset for ${resetting!.fullName}.` }); }
+                         catch (e) { setNotice({ ok: false, text: errorMessage(e) }); }
+                         setResetting(null); users.reload();
+                       }} />
       </Card>
       {editing && members.data && <UserDialog user={editing === 'new' ? null : editing} members={members.data}
                                               onClose={() => setEditing(null)} onSaved={() => { setEditing(null); users.reload(); }} />}

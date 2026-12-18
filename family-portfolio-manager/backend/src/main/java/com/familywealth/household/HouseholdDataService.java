@@ -71,6 +71,8 @@ public class HouseholdDataService {
         EXPORT.put("fund_costs", "select * from fund_costs where household_id = :h order by instrument_id");
         EXPORT.put("goals", "select * from goals where household_id = :h order by id");
         EXPORT.put("goal_links", "select l.* from goal_links l join goals g on g.id = l.goal_id where g.household_id = :h order by l.goal_id");
+        EXPORT.put("nominations", "select * from nominations where household_id = :h order by subject_kind, subject_id, id");
+        EXPORT.put("emergency_contacts", "select * from emergency_contacts where household_id = :h order by id");
         EXPORT.put("lumpsum_rules", "select * from topup_rules where user_id in " + U + " order by id");
         EXPORT.put("documents", "select id, family_member_id, account_id, instrument_id, category, title, document_date, original_filename, file_type, size_bytes, notes, created_at, deleted_at from documents where family_member_id in " + M + " order by id");
         EXPORT.put("private_instruments", "select * from instruments where household_id = :h order by id");
@@ -91,8 +93,9 @@ public class HouseholdDataService {
 
     public HouseholdDataService(NamedParameterJdbcTemplate jdbc, AccessControlService access, UserRepository users, PasswordEncoder encoder,
                                 FileStorage storage, DocumentCrypto crypto, HouseholdRepository households, AuditService audit,
-                                com.familywealth.config.AppProperties props) {
+                                com.familywealth.config.AppProperties props, com.familywealth.emergency.EmergencyService emergency) {
         this.props = props;
+        this.emergency = emergency;
         this.jdbc = jdbc;
         this.access = access;
         this.users = users;
@@ -102,6 +105,8 @@ public class HouseholdDataService {
         this.households = households;
         this.audit = audit;
     }
+
+    private final com.familywealth.emergency.EmergencyService emergency;
 
     public record Export(String filename, byte[] zip) {}
 
@@ -135,6 +140,16 @@ public class HouseholdDataService {
                 } catch (RuntimeException ex) {
                     notes.add("Document " + d.get("id") + " could not be included: " + ex.getMessage());
                 }
+            }
+            try {
+                var info = emergency.readInfoForExport(h);
+                if (info != null) {
+                    zip.putNextEntry(new ZipEntry("emergency_information.json"));
+                    zip.write(new com.fasterxml.jackson.databind.ObjectMapper().writerWithDefaultPrettyPrinter().writeValueAsBytes(info));
+                    zip.closeEntry();
+                }
+            } catch (RuntimeException ex) {
+                notes.add("The emergency notes could not be included: " + ex.getMessage());
             }
             zip.putNextEntry(new ZipEntry("README.txt"));
             zip.write(readme(docs.size(), notes).getBytes(StandardCharsets.UTF_8));
@@ -245,6 +260,9 @@ public class HouseholdDataService {
                 "delete from allocation_targets where household_id = :h",
                 "delete from fund_costs where household_id = :h",
                 "delete from goals where household_id = :h",
+                "delete from nominations where household_id = :h",
+                "delete from emergency_contacts where household_id = :h",
+                "delete from emergency_info where household_id = :h",
                 "delete from notifications where user_id in " + U,
                 "delete from notification_preferences where user_id in " + U,
                 "delete from family_groups where household_id = :h",

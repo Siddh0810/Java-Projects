@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { api, refreshSession, setAccessToken, setSessionExpiredHandler } from '../api/client';
-import type { Household, TokenResponse, UserView } from '../api/types';
+import { api, refreshSession, setAccessToken, setSessionExpiredHandler, TWO_FACTOR_REQUIRED_EVENT } from '../api/client';
+import type { Household, TokenResponse, TwoFactorChallenge, UserView } from '../api/types';
 import { broadcastLogout, onOtherTabLogout, recordActivity, setSignOutReason, type SignOutReason } from './session';
 
 /** Used until the server says otherwise (it sends its own limits with every sign-in and renewal). */
@@ -20,7 +20,14 @@ interface AuthState {
   idleSeconds: number;
   /** When this sign-in ends however active the user is (ms since epoch), if known. */
   sessionExpiresAt: number | null;
-  login: (email: string, password: string) => Promise<void>;
+  /** Signs in; for two-step sign-in returns the challenge to answer with {@link verifyCode}. */
+  login: (email: string, password: string) => Promise<{ challenge?: string }>;
+  /** Second step: a 6-digit code from the authenticator app, or a recovery code. */
+  verifyCode: (challenge: string, code: string) => Promise<void>;
+  /** Signed in, but the family requires two-step sign-in and it is not set up yet. */
+  needsTwoFactorSetup: boolean;
+  /** Reloads the signed-in user (after changing two-step sign-in). */
+  reloadUser: () => Promise<void>;
   /** Signs out here and in every other open tab; `reason` is shown on the sign-in page. */
   logout: (reason?: SignOutReason) => Promise<void>;
   /** Renews the session now (used while the user is active, and by "Stay signed in"). */
@@ -63,10 +70,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [accept]);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { data } = await api.post<TokenResponse>('/auth/login', { email, password });
+    const { data } = await api.post<TokenResponse | TwoFactorChallenge>('/auth/login', { email, password });
+    if ('challenge' in data) return { challenge: data.challenge };
+    recordActivity();
+    accept(data);
+    return {};
+  }, [accept]);
+
+  const verifyCode = useCallback(async (challenge: string, code: string) => {
+    const { data } = await api.post<TokenResponse>('/auth/login/verify', { challenge, code });
     recordActivity();
     accept(data);
   }, [accept]);
+
+  const reloadUser = useCallback(async () => {
+    try { setUser((await api.get<UserView>('/auth/me')).data); } catch { /* the session handler deals with sign-out */ }
+  }, []);
+  useEffect(() => {
+    const onRequired = () => { void reloadUser(); };
+    window.addEventListener(TWO_FACTOR_REQUIRED_EVENT, onRequired);
+    return () => window.removeEventListener(TWO_FACTOR_REQUIRED_EVENT, onRequired);
+  }, [reloadUser]);
 
   const logout = useCallback(async (reason?: SignOutReason) => {
     setSignOutReason(reason ?? null);
@@ -86,8 +110,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const isAdmin = !!user?.roles.includes('ADMIN');
     return { user, loading, isAdmin, isPlatformAdmin: !!user?.roles.includes('PLATFORM_ADMIN'),
       canWrite: isAdmin || !!user?.roles.includes('FAMILY_MEMBER'), household, reloadHousehold, idleSeconds, sessionExpiresAt,
-      login, logout, renew, setUser };
-  }, [user, loading, household, reloadHousehold, idleSeconds, sessionExpiresAt, login, logout, renew]);
+      login, verifyCode, needsTwoFactorSetup: !!user?.twoFactorRequired && !user?.twoFactorEnabled, reloadUser, logout, renew, setUser };
+  }, [user, loading, household, reloadHousehold, idleSeconds, sessionExpiresAt, login, verifyCode, reloadUser, logout, renew]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

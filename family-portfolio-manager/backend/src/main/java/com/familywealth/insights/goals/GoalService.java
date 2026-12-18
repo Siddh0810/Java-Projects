@@ -233,8 +233,10 @@ public class GoalService {
     public void setLinks(Long id, LinksRequest req) {
         support.assertCanWrite();
         var p = new MapSqlParameterSource("id", id).addValue("h", support.household());
-        Integer exists = jdbc.queryForObject("select count(*) from goals where id = :id and household_id = :h", p, Integer.class);
-        if (exists == null || exists == 0) throw new NotFoundException("Goal", id);
+        // Locks the goal, so two saves of its links at the same moment take turns instead of clashing.
+        if (jdbc.queryForList("select id from goals where id = :id and household_id = :h for update", p, Long.class).isEmpty()) {
+            throw new NotFoundException("Goal", id);
+        }
         Set<Long> visible = access.visibleMemberIds();
         Set<String> seen = new HashSet<>();
         for (LinkRequest l : req.links()) {

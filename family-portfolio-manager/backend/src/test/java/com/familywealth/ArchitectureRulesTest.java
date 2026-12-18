@@ -137,6 +137,8 @@ class ArchitectureRulesTest {
                         "importer/service/DbReferenceResolver.java"), // filtered to household members
                 "users.findAll()", Set.of(
                         "notification/NotificationChecks.java",   // system job, each user gets only their own visibility
+                        "insights/InsightAlerts.java",             // system job, runs as each user (RunAsUser)
+                        "insights/summary/MonthlySummaryService.java", // system job, runs as each user (RunAsUser)
                         "household/HouseholdDataService.java"));  // counts platform administrators, reads no data
         List<String> offenders = new ArrayList<>();
         SOURCES.forEach((file, src) -> {
@@ -151,11 +153,19 @@ class ArchitectureRulesTest {
     @Test
     void noBrokerCredentialFields() throws IOException {
         Pattern creds = Pattern.compile("(?i)(broker_?password|trading_?password|\\botp\\b|totp|pin_?code|tpin)");
+        // The app's OWN two-step sign-in (an authenticator secret for signing in to this app, stored encrypted) is not a
+        // broker credential. Only these reviewed files may mention it; broker passwords, PINs and OTPs stay banned everywhere.
+        Set<String> ownTwoStepSignIn = Set.of("auth/entity/User.java", "auth/twofactor/Totp.java", "auth/twofactor/TwoFactorService.java",
+                "V18__two_factor.sql");
+        Pattern brokerOnly = Pattern.compile("(?i)(broker_?password|trading_?password|pin_?code|tpin)");
         List<String> offenders = new ArrayList<>();
-        SOURCES.forEach((file, src) -> { if (creds.matcher(src).find()) offenders.add(file); });
+        SOURCES.forEach((file, src) -> {
+            if ((ownTwoStepSignIn.contains(file) ? brokerOnly : creds).matcher(src).find()) offenders.add(file);
+        });
         try (Stream<Path> sql = Files.walk(Paths.get("src/main/resources/db/migration"))) {
             for (Path p : sql.filter(f -> f.toString().endsWith(".sql")).toList()) {
-                if (creds.matcher(Files.readString(p)).find()) offenders.add(p.getFileName().toString());
+                String name = p.getFileName().toString();
+                if ((ownTwoStepSignIn.contains(name) ? brokerOnly : creds).matcher(Files.readString(p)).find()) offenders.add(name);
             }
         }
         assertThat(offenders).isEmpty();

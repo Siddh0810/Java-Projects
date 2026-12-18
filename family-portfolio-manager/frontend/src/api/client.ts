@@ -12,6 +12,8 @@ let refreshInFlight: Promise<TokenResponse> | null = null;
 
 export const api = axios.create({ baseURL: import.meta.env.VITE_API_BASE ?? '/api/v1', withCredentials: true });
 
+/** For requests that must survive leaving the page (fetch keepalive), which cannot go through axios. */
+export function currentAccessToken() { return accessToken; }
 export function setAccessToken(token: string | null) { accessToken = token; accessTokenSetAt = token ? Date.now() : 0; }
 /** Milliseconds since the current access token was issued (0 when signed out). */
 export function accessTokenAgeMs() { return accessTokenSetAt ? Date.now() - accessTokenSetAt : 0; }
@@ -42,8 +44,14 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       onSessionExpired((e as AxiosError<ApiError>)?.response?.data?.code);
     }
   }
+  // The family now requires two-step sign-in and this user has not set it up: the app shows the setup screen.
+  if (error.response?.status === 403 && (error.response.data as ApiError | undefined)?.code === 'TWO_FACTOR_SETUP_REQUIRED') {
+    window.dispatchEvent(new Event(TWO_FACTOR_REQUIRED_EVENT));
+  }
   return Promise.reject(error);
 });
+
+export const TWO_FACTOR_REQUIRED_EVENT = 'fw-two-factor-required';
 
 export function errorMessage(err: unknown): string {
   const e = err as AxiosError<ApiError>;
